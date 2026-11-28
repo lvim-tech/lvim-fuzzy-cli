@@ -451,11 +451,8 @@ dependencies = [
  "memchr",
  "rayon",
  "regex",
- "rmpv",
  "serde_json",
- "syntect",
  "toml",
- "unicode-width",
 ]
 
 [[package]]
@@ -470,6 +467,7 @@ dependencies = [
 name = "lvim-fuzzy-plugin"
 version = "0.1.0"
 dependencies = [
+ "regex",
  "serde_json",
  "toml",
 ]
@@ -485,6 +483,7 @@ dependencies = [
  "resvg",
  "rmpv",
  "serde_json",
+ "signal-hook",
  "syntect",
  "tar",
  "toml",
