@@ -1,4 +1,4 @@
-//! Shell integration: `eval "$(lvim-fuzzy --zsh)"` (and --bash, --fish).
+//! Shell integration: `eval "$(lvim-fuzzy-cli --zsh)"` (and --bash, --fish).
 //!
 //! NOTHING is bound by default: every key comes from the config's `[shell]`.
 //!
@@ -177,7 +177,7 @@ fn defaults(cfg: &ShellCfg) -> (String, String) {
 
 const ZSH_BASE: &str = r#"
 __lvf() {
-  local bin=${LVIM_FUZZY_BIN:-lvim-fuzzy}
+  local bin=${LVIM_FUZZY_BIN:-lvim-fuzzy-cli}
   "$bin" "$@" --height="${LVIM_FUZZY_HEIGHT:-$__lvf_height}" --popup="${LVIM_FUZZY_POPUP:-$__lvf_popup}"
 }
 # MODE's choice inserted at the cursor (quoted), cd'd into, or replacing the line
@@ -245,7 +245,7 @@ bindkey -M viins '^I' lvim-fuzzy-completion
 
 const BASH_BASE: &str = r#"
 __lvf() {
-  local bin=${LVIM_FUZZY_BIN:-lvim-fuzzy}
+  local bin=${LVIM_FUZZY_BIN:-lvim-fuzzy-cli}
   "$bin" "$@" --height="${LVIM_FUZZY_HEIGHT:-$__lvf_height}" --popup="${LVIM_FUZZY_POPUP:-$__lvf_popup}"
 }
 __lvf_insert() {
@@ -596,5 +596,21 @@ mod tests {
         let b = bash(&cfg);
         assert!(b.contains("bind -m emacs-standard -x '\"\\C-t\": __lvf_insert files'"));
         assert!(fish(&cfg).contains("bind \\ec '__lvf_cd dirs'"));
+    }
+
+    /// The program the generated code calls is this one (the binary was once called `lvim-fuzzy`: its integration called a command that no
+    /// longer exists, and every key of `[shell.keys]` did nothing).
+    #[test]
+    fn the_generated_code_calls_this_program() {
+        let cfg = ShellCfg::default();
+        for (shell, code) in [("zsh", zsh(&cfg)), ("bash", bash(&cfg)), ("fish", fish(&cfg))] {
+            assert!(!code.contains(":-lvim-fuzzy}"), "{shell}: the old default name");
+            assert!(!code.contains("lvim-fuzzy --"), "{shell}: the old command");
+            if shell != "fish" {
+                assert!(code.contains(&format!(":-{}}}", env!("CARGO_PKG_NAME"))), "{shell}: calls {}", env!("CARGO_PKG_NAME"));
+            } else {
+                assert!(code.contains(&format!("set -l bin {}", env!("CARGO_PKG_NAME"))));
+            }
+        }
     }
 }

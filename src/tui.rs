@@ -9,7 +9,7 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use crossterm::event::{
-    self, DisableMouseCapture, EnableMouseCapture, Event as TermEvent, KeyEventKind,
+    DisableBracketedPaste, DisableMouseCapture, EnableBracketedPaste, EnableMouseCapture, Event as TermEvent, KeyEventKind,
 };
 use crossterm::style::Color;
 use crossterm::{cursor, execute, queue, terminal};
@@ -258,9 +258,58 @@ struct Term {
     max_height: u16,
     /// `--exit-cursor=hidden`.
     keep_cursor_hidden: bool,
+    /// The terminal is given back (suspended or closed): `Drop` has nothing to undo.
+    suspended: bool,
+}
+
+impl Drop for Term {
+    /// Whatever way the finder ends — an error that skipped `close`, an early return — the terminal comes back.
+    fn drop(&mut self) {
+        // unwinding from a panic: the hook of `termguard` has already given the terminal back and printed the message; taking the panel
+        // down now would write over it
+        if std::thread::panicking() {
+            let _ = terminal::disable_raw_mode();
+            return;
+        }
+        if !self.suspended {
+            let _ = self.suspend();
+        }
+    }
 }
 
 impl Term {
+    /// The bytes that undo what `open` / `resume` set up, for `termguard` to write on a panic or a signal.
+    fn guard_bytes(&self) -> Vec<u8> {
+        let mut v: Vec<u8> = Vec::new();
+        lvim_fuzzy_ui::keyboard::pop(&mut v);
+        let _ = queue!(v, DisableBracketedPaste);
+        if self.mouse {
+            let _ = queue!(v, DisableMouseCapture);
+        }
+        if self.caret.is_some() {
+            v.extend_from_slice(b"\x1b]112\x07");
+            let _ = queue!(v, cursor::SetCursorStyle::DefaultUserShape);
+        }
+        if self.fullscreen && !keeps_screen() {
+            let _ = queue!(v, terminal::LeaveAlternateScreen);
+        }
+        if !self.fullscreen {
+            // an inline panel: from the start of the line the cursor is on, what is below it goes (the rest of the panel)
+            let _ = queue!(v, cursor::MoveToColumn(0), terminal::Clear(terminal::ClearType::FromCursorDown));
+        }
+        if !self.keep_cursor_hidden {
+            let _ = queue!(v, cursor::Show);
+        }
+        v
+    }
+
+    /// Register that undo with `termguard`.
+    fn arm_guard(&self) {
+        if let Ok(tty) = self.out.get_ref().try_clone() {
+            lvim_fuzzy_ui::termguard::arm(self.guard_bytes(), tty);
+        }
+    }
+
     /// Make the inline finder taller: the lines it needs are made below it (the terminal scrolls when it is at the bottom).
     fn grow_to(&mut self, h: u16) -> std::io::Result<()> {
         if self.fullscreen || h <= self.height {
@@ -328,13 +377,15 @@ impl Term {
         if opts.mouse {
             execute!(out, EnableMouseCapture)?;
         }
+        // a paste arrives as ONE event (not a key at a time, each with its own frame)
+        execute!(out, EnableBracketedPaste)?;
         // Shift-Enter (cd) and the other modified keys reach lfz as themselves, in a terminal that can
         lvim_fuzzy_ui::keyboard::push(&mut out);
         out.flush()?;
         if let Some(c) = caret {
             set_caret(&mut out, c)?;
         }
-        Ok(Term {
+        let term = Term {
             out,
             fullscreen,
             height,
@@ -348,13 +399,19 @@ impl Term {
             caret,
             max_height,
             keep_cursor_hidden: opts.exit_cursor_hidden,
-        })
+            suspended: false,
+        };
+        term.arm_guard();
+        Ok(term)
     }
 
     fn suspend(&mut self) -> std::io::Result<()> {
         // the cursor is out of sight while the finder is taken down (it would be seen on the rows it clears)
+        // the keys go to whoever gets the terminal next: this program stops reading them
+        lvim_fuzzy_ui::input::pause();
         queue!(self.out, cursor::Hide)?;
         lvim_fuzzy_ui::keyboard::pop(&mut self.out);
+        queue!(self.out, DisableBracketedPaste)?;
         if self.mouse {
             queue!(self.out, DisableMouseCapture)?;
         }
@@ -372,11 +429,15 @@ impl Term {
         }
         self.out.flush()?;
         terminal::disable_raw_mode()?;
+        self.suspended = true;
+        lvim_fuzzy_ui::termguard::disarm();
         Ok(())
     }
 
     fn resume(&mut self) -> std::io::Result<()> {
         terminal::enable_raw_mode()?;
+        self.suspended = false;
+        self.arm_guard();
         if self.fullscreen {
             if !keeps_screen() {
                 queue!(self.out, terminal::EnterAlternateScreen)?;
@@ -394,7 +455,7 @@ impl Term {
         if self.mouse {
             queue!(self.out, EnableMouseCapture)?;
         }
-        queue!(self.out, cursor::Hide)?;
+        queue!(self.out, EnableBracketedPaste, cursor::Hide)?;
         lvim_fuzzy_ui::keyboard::push(&mut self.out);
         if let Some(c) = self.caret {
             set_caret(&mut self.out, c)?;
@@ -403,6 +464,7 @@ impl Term {
         // a program that ran full screen in between: kitty dropped an alternate screen's images, send them again
         lvim_fuzzy_ui::iconimg::invalidate();
         self.prev = None;
+        lvim_fuzzy_ui::input::resume();
         Ok(())
     }
 
@@ -550,8 +612,7 @@ pub(crate) fn build_keymap(
 /// The preview window: no border (the panels are divided by a line), then
 /// --preview-window.
 pub(crate) fn preview_spec(opts: &Options) -> Result<crate::preview::Spec, String> {
-    let mut spec = crate::preview::Spec::default();
-    spec.border = BorderStyle::None;
+    let mut spec = crate::preview::Spec { border: BorderStyle::None, ..Default::default() };
     for w in &opts.preview_window {
         let first = w.split('|').next().unwrap_or("");
         spec.apply(first)?;
@@ -763,6 +824,7 @@ pub fn run(opts: Options) -> Result<i32, String> {
             // --header-lines are kept as the raw text: built here, not there
             build: (opts.header_lines == 0).then(|| shared_builder.clone()),
             child: Some(reload_child.clone()),
+            wake: Some(wake_tx.clone()),
         },
     );
     let builder = crate::builder(&opts);
@@ -875,7 +937,7 @@ pub fn run(opts: Options) -> Result<i32, String> {
     };
     if let Some(spec) = app.opts.listen.clone() {
         let (ltx, lrx) = channel();
-        let addr = crate::listen::start(&spec, ltx)?;
+        let addr = crate::listen::start(&spec, ltx, Some(wake_tx.clone()))?;
         app.listen_rx = Some(lrx);
         app.listen_addr = Some(addr);
     }
@@ -926,7 +988,7 @@ pub fn run(opts: Options) -> Result<i32, String> {
                 drop(items);
                 return app.finish(Outcome::Accept { key: None }, vec![line]);
             }
-            if hits.len() == 0 && app.opts.exit_0 {
+            if hits.is_empty() && app.opts.exit_0 {
                 drop(items);
                 return app.finish(Outcome::Accept { key: None }, vec![]);
             }
@@ -956,7 +1018,11 @@ pub fn run(opts: Options) -> Result<i32, String> {
     app.request();
     stage("terminal open");
     app.pending_events.push("start");
-    let outcome = app.event_loop(&mut term, &feed_rx, &wake_rx, &expect);
+    // the keys are read on a thread of their own that sleeps until there is one, and wakes the loop
+    let input_rx = lvim_fuzzy_ui::input::spawn(wake_tx.clone());
+    // a signal wakes the loop at once (it would see it at the next tick otherwise)
+    lvim_fuzzy_ui::termguard::watch(wake_tx.clone());
+    let outcome = app.event_loop(&mut term, &feed_rx, &wake_rx, &input_rx, &expect);
     let outcome = match outcome {
         Ok(o) => o,
         Err(e) => {
@@ -1048,11 +1114,9 @@ impl App {
                         Ok(b) => {
                             let acts = b.into_iter().next().map(|(_, a)| a).unwrap_or_default();
                             if !self.opts.listen_unsafe
-                                && let Some(a) =
-                                    acts.iter().find(|a| crate::listen::is_unsafe(&a.name))
+                                && let Some(a) = self.unsafe_in(&acts, 0)
                             {
-                                let _ =
-                                    reply.send(Some(format!("{} needs --listen-unsafe", a.name)));
+                                let _ = reply.send(Some(format!("{a} needs --listen-unsafe")));
                                 continue;
                             }
                             let _ = reply.send(None);
@@ -1071,6 +1135,31 @@ impl App {
             }
         }
         Ok(None)
+    }
+
+    /// The first action in `acts` that runs a process, looking into what a `trigger(KEY…)` would run too (the key's own actions, as bound).
+    /// `trigger` is allowed by itself, but it must not be a way round the check.
+    fn unsafe_in(&self, acts: &[keys::Action], depth: usize) -> Option<String> {
+        for a in acts {
+            if crate::listen::is_unsafe(&a.name) {
+                return Some(a.name.clone());
+            }
+            if a.name == "trigger" {
+                // deeper than this is a loop of triggers: refused
+                if depth >= 8 {
+                    return Some("trigger".into());
+                }
+                for k in a.arg.as_deref().unwrap_or("").split(',') {
+                    if let Ok(k) = keys::canonical_key(k)
+                        && let Some(inner) = self.keymap.get(&k)
+                        && let Some(bad) = self.unsafe_in(inner, depth + 1)
+                    {
+                        return Some(format!("trigger({k}) -> {bad}"));
+                    }
+                }
+            }
+        }
+        None
     }
 
     /// The state as JSON (the shape fzf's --listen GET returns).
@@ -1154,6 +1243,8 @@ impl App {
             caret: None,
             max_height: h,
             keep_cursor_hidden: false,
+            // a dump is a file, not a terminal: nothing to give back
+            suspended: true,
         };
         while self.loading {
             match feed_rx.recv() {
@@ -1499,11 +1590,23 @@ impl App {
         term: &mut Term,
         feed_rx: &Receiver<(u64, Event)>,
         wake_rx: &Receiver<()>,
+        input_rx: &Receiver<TermEvent>,
         expect: &[String],
     ) -> std::io::Result<Outcome> {
         let mut last_spin = Instant::now();
         let trace = std::env::var("LVIM_FUZZY_TRACE").ok();
+        // (for the check that a panic gives the terminal back: `LVIM_FUZZY_TEST_PANIC=1` panics once the first frame is up)
+        let test_panic = std::env::var_os("LVIM_FUZZY_TEST_PANIC").is_some();
+        let mut rounds = 0u32;
         loop {
+            // a signal (TERM, HUP, INT, QUIT) came: leave by the normal way, so the terminal, the temp files and the sockets are cleaned up
+            if lvim_fuzzy_ui::termguard::pending_signal().is_some() {
+                return Ok(Outcome::Abort);
+            }
+            rounds += 1;
+            if test_panic && rounds == 3 {
+                panic!("LVIM_FUZZY_TEST_PANIC");
+            }
             let t0 = Instant::now();
             let mut marks: Vec<(&str, Duration)> = Vec::new();
             for ev in std::mem::take(&mut self.pending_events) {
@@ -1564,8 +1667,8 @@ impl App {
                 // the latest one (no screen in between), unless the latest is
                 // slow to come — then the newest so far is shown
                 let stale = g < self.requested
-                    && (hits.len() == 0 || self.last_shown.elapsed() < Duration::from_millis(150));
-                if stale && self.hits.len() > 0 {
+                    && (hits.is_empty() || self.last_shown.elapsed() < Duration::from_millis(150));
+                if stale && !self.hits.is_empty() {
                     self.received = self.received.max(g);
                 } else if g >= self.received {
                     self.last_shown = Instant::now();
@@ -1622,21 +1725,26 @@ impl App {
             self.update_preview();
             marks.push(("preview", t0.elapsed()));
             let _ = got_input;
-            // terminal events
-            if event::poll(Duration::from_millis(16))? {
-                let ev = event::read()?;
+            // sleep until something happens: a key (the input thread), a result, a source, a plugin, Neovim — each wakes this channel — or
+            // until the nearest deadline of what has no wake-up of its own
+            let wait = self.wait_time(last_spin);
+            let mut woken = false;
+            if !wait.is_zero() {
+                woken = wake_rx.recv_timeout(wait).is_ok();
+                // woken at once again (a source that floods): a frame at most every 16 ms, as before
+                let spent = t0.elapsed();
+                if woken && spent < Duration::from_millis(16) {
+                    std::thread::sleep(Duration::from_millis(16) - spent);
+                }
+            }
+            let _ = woken;
+            // every event that came (fast typing, a paste) before the next frame
+            while let Ok(ev) = input_rx.try_recv() {
                 if let Some(o) = self.handle_event(ev, term, expect)? {
                     return Ok(o);
                 }
-                // drain queued events before the next frame (fast typing / paste)
-                while event::poll(Duration::from_millis(0))? {
-                    let ev = event::read()?;
-                    if let Some(o) = self.handle_event(ev, term, expect)? {
-                        return Ok(o);
-                    }
-                }
-                marks.push(("keys", t0.elapsed()));
             }
+            marks.push(("keys", t0.elapsed()));
             if let Some(path) = &trace {
                 // the whole frame, the keys included (a key can wait on a lock)
                 let busy = t0.elapsed();
@@ -1652,6 +1760,31 @@ impl App {
                 }
             }
         }
+    }
+
+    /// How long the loop may sleep: no time when there is work to do now, else until the nearest deadline of what does not wake it by itself
+    /// (the spinner, the throttle of the search, a toast, Neovim starting); nothing of that: a safety net of half a second.
+    fn wait_time(&self, last_spin: Instant) -> Duration {
+        if !self.pending_events.is_empty() {
+            return Duration::ZERO;
+        }
+        let mut wait = Duration::from_millis(500);
+        let mut sooner = |d: Duration| wait = wait.min(d);
+        if self.dirty_items {
+            // the search is asked again 60 ms after the last time while items are still coming
+            sooner(Duration::from_millis(60).saturating_sub(self.last_request.elapsed()));
+        }
+        if self.loading {
+            sooner(Duration::from_millis(100).saturating_sub(last_spin.elapsed()));
+        }
+        if let Some(t) = &self.toast {
+            sooner(t.until.saturating_duration_since(Instant::now()));
+        }
+        // Neovim is starting: its note shows only once it is slow (300 ms), and the spinner turns
+        if self.pv.nvim.as_ref().is_some_and(|n| !n.grid.lock().map(|g| g.ready).unwrap_or(true)) {
+            sooner(Duration::from_millis(100));
+        }
+        wait
     }
 
     fn run_event(&mut self, name: &str, term: &mut Term) -> std::io::Result<Option<Outcome>> {
@@ -1732,7 +1865,7 @@ impl App {
                         return Ok(None);
                     }
                 }
-                if expect.iter().any(|e| *e == name) {
+                if expect.contains(&name) {
                     return Ok(Some(Outcome::Accept { key: Some(name) }));
                 }
                 // while the preview is shown, ctrl-d / ctrl-u scroll it by half a page, ctrl-f / ctrl-b by a page and ctrl-e / ctrl-y by a line
@@ -1901,7 +2034,7 @@ impl App {
                 if let crossterm::event::MouseEventKind::Down(crossterm::event::MouseButton::Left) =
                     m.kind
                 {
-                    let row = m.row.saturating_sub(if term.fullscreen { 0 } else { 0 });
+                    let row = m.row;
                     if let Some(&(_, hit)) = self.row_map.iter().find(|(y, _)| *y == row) {
                         let again = hit == self.cursor;
                         self.cursor = hit;
@@ -1909,11 +2042,9 @@ impl App {
                             && self
                                 .last_click
                                 .is_some_and(|t| t.elapsed() < Duration::from_millis(400))
-                        {
-                            if let Some(acts) = self.keymap.get("double-click").cloned() {
+                            && let Some(acts) = self.keymap.get("double-click").cloned() {
                                 return self.run_actions(&acts, Some(term));
                             }
-                        }
                         self.last_click = Some(Instant::now());
                     }
                     return Ok(None);

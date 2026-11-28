@@ -95,7 +95,8 @@ fn temp_dir() -> Result<PathBuf, String> {
         .map(PathBuf::from)
         .unwrap_or_else(std::env::temp_dir);
     let d = base.join(format!("lvim-fuzzy-popup-{}", std::process::id()));
-    std::fs::create_dir_all(&d).map_err(|e| e.to_string())?;
+    // a directory of ours that nobody else can enter (the pane's input and output go through it)
+    lvim_fuzzy_ui::util::private_dir(&d).map_err(|e| e.to_string())?;
     Ok(d)
 }
 

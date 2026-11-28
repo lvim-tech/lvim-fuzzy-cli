@@ -382,7 +382,8 @@ pub fn load(explicit: Option<&str>) -> Result<Config, Vec<String>> {
             "modes" => match v.as_table() {
                 None => errs.push(format!("{}: [modes] must be a table of modes", at("modes"))),
                 Some(t) => {
-                    let builtin: Vec<String> = modes::builtin().into_iter().map(|m| m.name).collect();
+                    // the built-in modes are asked for only when there are user modes to compare with them
+                    let builtin: Vec<String> = if t.is_empty() { Vec::new() } else { modes::builtin().into_iter().map(|m| m.name).collect() };
                     for (name, mv) in t {
                         let where_ = at(&format!("modes.{name}"));
                         if builtin.contains(name) {
@@ -792,7 +793,7 @@ scope = "line"
             .iter()
             .find(|a| a.starts_with("--popup-border="))
             .unwrap();
-        let o = crate::options::Options::parse(&[arg.clone()]).unwrap();
+        let o = crate::options::Options::parse(std::slice::from_ref(arg)).unwrap();
         assert_eq!(o.popup_border[0], "╭");
         assert_eq!(o.popup_border[7], "│");
         let c = load_text("[popup]\nborder = \"none\"\n").unwrap();

@@ -86,6 +86,8 @@ switches in place, keeping the query.
 
 The built-in modes are the **modes plugin's** (`lvim-fuzzy-plugin-modes`, installed with lfz): lfz carries no definitions, it asks the plugin, so
 they are settings you can change, add to or switch off (`[modes.NAME]` in `~/.config/lvim-plugins/lvim-fuzzy-plugin-modes.toml`, see its README).
+That file is the one place both lfz and the Neovim picker read: a mode written there is in both; a `[modes.NAME]` of lfz's own `config.toml` is lfz's only
+(the picker does not see it). The plugin also fills the command templates (`{2..}`, `{-1}`, `{q}`) for the picker (`expand`), with the code lfz uses.
 Without the plugin lfz starts with only the modes of your own config, and `lfz doctor` says so. They are: `files`, `dirs`, `grep`, `grep-filter`, `git-files`,
 `git-status`, `git-log`, `git-branches`, `git-stash`, `git-tags`, `git-reflog`,
 `history`, `processes`, `ports`, `man`, `env`, `commands`, `tmux`, `zellij`,
@@ -196,7 +198,7 @@ with its file and line. A user mode may not take a built-in mode's name.
 `lvim-fuzzy-cli doctor` lists every problem at once: the config (with file and
 line), the themes directory and each theme file (missing roles included), the
 theme a start would use, the themer target, modes and previewers whose programs
-are missing, Neovim and its `lvim-fuzzy-cli.preview` module, the pool, the usual programs
+are missing, Neovim and its `lvim-fuzzy.preview` module (the lvim-fuzzy-nvim plugin), the pool, the usual programs
 (rg, fd, git, bat) and the terminal (TERM, truecolor). It exits 1 on an error.
 
 ## Warm preview (pool)
@@ -346,10 +348,10 @@ lfz carries no plugin: each is a program of its own, installed with its `scripts
 
 Every preview that is not plain text — a picture, a video, a PDF, a font, a document, a sound, a directory, a CSV
 table, an archive, a binary file — is made by the preview plugin (`lvim-fuzzy-plugin-preview`): which engine shows a file
-type is that plugin's configuration, lfz only draws the answer. `lvim-fuzzy-cli preview --plugin [--plugins JSON]
-[--host NAME] [--size COLSxROWS] [--px WxH] [--skip N] -- PATH` prints the plugin's answer as a JSON array of
+type is that plugin's configuration, lfz only draws the answer. The plugin's answer is a JSON array of
 instructions (`[{"op":"preview","facts":…,"missing":…,"picture":{"path","width","height"},"body":…}]`, or
-`[{"op":"pass"}]`); the picture is a PNG in `$XDG_CACHE_HOME/lvim-media/`. lvc, lfz and the Neovim picker
+`[{"op":"pass"}]`) — a front end that is not Rust (the Neovim picker) asks it through `lvim-plugin host`; the picture is a
+PNG in `$XDG_CACHE_HOME/lvim-media/`. lvc, lfz and the Neovim picker
 (lvim-picker) all ask it, so they show a file the same way. lfz's own settings for a plugin go in
 `[plugins.<name>]` of its config; the provider chain starts with `plugin` (`--preview-order plugin,nvim,file,command`
 is the default).
@@ -387,6 +389,5 @@ command = "imv {}"        # {} = the file, quoted for the shell; without it the 
 
 A viewer starts detached and the finder stays open (so several pictures can be opened in a row); with several
 files marked the text ones go to the editor together, the others each to their program. A program that is not
-installed is said in a message and nothing is opened. `lvim-fuzzy-cli open --resolve [--plugins JSON] -- PATH` prints the
-plugin's decision as JSON (`{"action":"editor"}`, `{"action":"exec","cmd":"..."}`, `{"action":"missing",...}` or
-`{"action":"none"}`), which is how the Neovim picker asks.
+installed is said in a message and nothing is opened. The plugin's decision is an `open` instruction (the editor, a program to
+run, or "missing"); the Neovim picker asks it through `lvim-plugin host`.

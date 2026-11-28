@@ -652,8 +652,8 @@ fn tokenize(args: &[String]) -> Result<Vec<Arg>, String> {
                 });
             }
         } else if let Some(body) = a.strip_prefix('-').filter(|b| !b.is_empty()) {
-            let mut chars = body.char_indices();
-            while let Some((p, c)) = chars.next() {
+            let chars = body.char_indices();
+            for (p, c) in chars {
                 let spec = find_short(c).ok_or_else(|| format!("unknown option: -{c}"))?;
                 match spec.arity {
                     Arity::Flag => out.push(Arg {
@@ -815,7 +815,8 @@ impl Options {
             let text = std::fs::read_to_string(&path).map_err(|e| format!("{path}: {e}"))?;
             all.extend(shell_words(&text)?);
         }
-        for var in ["LVIM_FUZZY_DEFAULT_OPTS"] {
+        {
+            let var = "LVIM_FUZZY_DEFAULT_OPTS";
             if let Ok(v) = std::env::var(var) {
                 all.extend(shell_words(&v)?);
             }

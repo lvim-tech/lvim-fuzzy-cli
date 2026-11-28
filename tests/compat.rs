@@ -289,3 +289,44 @@ fn input_edges_match_fzf() {
     }
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+/// A mode named on the command line has its own source: stdin that is not a terminal (here /dev/null) is not read in its place. Without a
+/// mode, stdin stays the source.
+#[test]
+fn a_named_mode_does_not_read_stdin() {
+    let dir = std::env::temp_dir().join(format!("lfz-mode-stdin-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    let root = dir.join("plugins");
+    let p = root.join("lvim-fuzzy-plugin-modes");
+    std::fs::create_dir_all(&p).unwrap();
+    std::fs::write(dir.join("a.txt"), "x").unwrap();
+    // a modes plugin (a shell script) with one mode that has no command: the built-in walker is its source
+    std::fs::write(p.join("plugin.toml"), "description = \"d\"\nmodes = true\nruntime = \"process\"\nexec = \"sh run.sh\"\n").unwrap();
+    std::fs::write(
+        p.join("run.sh"),
+        r#"while IFS= read -r line; do
+  id=$(printf '%s' "$line" | sed 's/.*"id":\([0-9]*\).*/\1/')
+  case "$line" in *'"method":"call"'*) echo "{\"id\":$id,\"result\":[{\"op\":\"modes\",\"modes\":[{\"name\":\"walk\",\"description\":\"d\",\"options\":[\"--walker=file\"]}]}]}" ;; esac
+done
+"#,
+    )
+    .unwrap();
+    let out = Command::new(ME)
+        .args(["walk", "-f", "txt"])
+        .current_dir(&dir)
+        .env("HOME", &dir)
+        .env("LVIM_PLUGIN_ROOTS", &root)
+        .env("LVIM_FUZZY_CONFIG", "")
+        .env("XDG_CONFIG_HOME", dir.join("cfg"))
+        .env_remove("LVIM_FUZZY_DEFAULT_OPTS")
+        .env_remove("LVIM_FUZZY_DEFAULT_OPTS_FILE")
+        .stdin(Stdio::null())
+        .output()
+        .unwrap();
+    assert_eq!(out.status.code(), Some(0), "{}", String::from_utf8_lossy(&out.stderr));
+    assert!(String::from_utf8_lossy(&out.stdout).contains("a.txt"), "{}", String::from_utf8_lossy(&out.stdout));
+    // no mode: stdin is the source
+    let (o, c) = run(ME, b"x\ny\n", &["-f", "x"]);
+    assert_eq!((String::from_utf8_lossy(&o).trim().to_string(), c), ("x".to_string(), 0));
+    let _ = std::fs::remove_dir_all(&dir);
+}

@@ -109,7 +109,7 @@ EXIT STATUS
 /// The help text as a man page (roff).
 pub fn man() -> String {
     let mut out = String::from(
-        ".TH LVIM-FUZZY 1\n.SH NAME\nlvim-fuzzy \\- a fuzzy finder for the terminal, compatible with fzf\n",
+        ".TH LVIM-FUZZY-CLI 1\n.SH NAME\nlvim-fuzzy-cli, lfz \\- a fuzzy finder for the terminal, compatible with fzf\n",
     );
     for block in HELP.split("\n\n").skip(1) {
         let mut lines = block.lines();
@@ -153,7 +153,7 @@ mod tests {
     #[test]
     fn man_has_sections() {
         let m = super::man();
-        assert!(m.starts_with(".TH LVIM-FUZZY 1"));
+        assert!(m.starts_with(".TH LVIM-FUZZY-CLI 1"));
         assert!(m.contains(".SH SEARCH") && m.contains(".SH EXIT STATUS"));
     }
 }

@@ -1,4 +1,4 @@
-# lvim-fuzzy pool: keeps one warm Neovim for the finder's preview.
+# lvim-fuzzy-cli pool: keeps one warm Neovim for the finder's preview.
 #
 #   cp contrib/systemd/lvim-fuzzy-pool.service ~/.config/systemd/user/
 #   systemctl --user enable --now lvim-fuzzy-pool

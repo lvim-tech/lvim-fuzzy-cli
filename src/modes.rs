@@ -104,14 +104,88 @@ fn load_builtin() -> (Vec<Mode>, Option<String>) {
     (sibling_modes().unwrap_or_default(), None)
 }
 
+/// The cache of the modes plugin's answer: `$XDG_CACHE_HOME/lvim-fuzzy/modes.json` (`~/.cache/…`). The answer depends on the modes plugin's
+/// `plugin.toml`, the shared override file and this program's version, and the key is their sizes and modification times (and those of the
+/// plugin directories, so an installed or removed plugin counts): a match means the plugin is not started at all. `LVIM_FUZZY_NO_CACHE=1`
+/// turns it off.
+#[cfg_attr(test, allow(dead_code))]
+fn cache_file() -> Option<std::path::PathBuf> {
+    if std::env::var_os("LVIM_FUZZY_NO_CACHE").is_some_and(|v| !v.is_empty() && v != "0") {
+        return None;
+    }
+    let base = std::env::var_os("XDG_CACHE_HOME")
+        .filter(|v| !v.is_empty())
+        .map(std::path::PathBuf::from)
+        .or_else(|| std::env::var_os("HOME").map(|h| std::path::PathBuf::from(h).join(".cache")))?;
+    Some(base.join("lvim-fuzzy").join("modes.json"))
+}
+
+/// The key of the cache: what the plugin's answer is made from.
+pub(crate) fn cache_key(roots: &[std::path::PathBuf]) -> String {
+    let stat = |p: &std::path::Path| match std::fs::metadata(p) {
+        Ok(m) => format!("{}:{}", m.len(), m.modified().ok().and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok()).map_or(0, |d| d.as_nanos())),
+        Err(_) => "-".to_string(),
+    };
+    let mut key = format!("v{}", env!("CARGO_PKG_VERSION"));
+    for r in roots {
+        key.push_str(&format!("|{}={}", r.display(), stat(r)));
+        // every plugin of the root: a manifest changed, or a plugin that serves modes appeared
+        let mut names: Vec<_> = std::fs::read_dir(r).map(|d| d.flatten().map(|e| e.path()).collect()).unwrap_or_default();
+        names.sort();
+        for p in names {
+            if p.is_dir() {
+                key.push_str(&format!(";{}", stat(&p.join("plugin.toml"))));
+            } else if p.extension().is_some_and(|e| e == "toml") {
+                key.push_str(&format!(";{}={}", p.display(), stat(&p)));
+            }
+        }
+    }
+    key
+}
+
+#[cfg_attr(test, allow(dead_code))]
+fn read_cache(key: &str) -> Option<Vec<Mode>> {
+    let v: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(cache_file()?).ok()?).ok()?;
+    if v.get("key")?.as_str()? != key {
+        return None;
+    }
+    Some(v.get("modes")?.as_array()?.iter().filter_map(mode_of).collect())
+}
+
+/// For `doctor`: the cache file and whether its key is the current one (None: the cache is off).
+pub(crate) fn cache_status() -> Option<(std::path::PathBuf, bool)> {
+    let path = cache_file()?;
+    let key = cache_key(&crate::plugin_roots());
+    let current = std::fs::read_to_string(&path).ok().and_then(|t| serde_json::from_str::<serde_json::Value>(&t).ok()).is_some_and(|v| v.get("key").and_then(|k| k.as_str()) == Some(key.as_str()));
+    Some((path, current))
+}
+
+#[cfg_attr(test, allow(dead_code))]
+fn write_cache(key: &str, list: &[serde_json::Value]) {
+    let Some(p) = cache_file() else { return };
+    let _ = p.parent().map(std::fs::create_dir_all);
+    let tmp = p.with_extension(format!("tmp{}", std::process::id()));
+    if std::fs::write(&tmp, serde_json::json!({"key": key, "modes": list}).to_string()).is_ok() {
+        let _ = std::fs::rename(&tmp, &p);
+    }
+}
+
 #[cfg(not(test))]
 fn load_builtin() -> (Vec<Mode>, Option<String>) {
+    let roots = crate::plugin_roots();
+    let key = cache_key(&roots);
+    if let Some(list) = read_cache(&key).filter(|l| !l.is_empty()) {
+        return (list, None);
+    }
     let (wake, _rx) = std::sync::mpsc::channel();
-    let mut c = lvim_fuzzy_plugin::Modes::load(&crate::plugin_roots(), "lvim-fuzzy-cli", &toml::Table::new(), wake);
+    let mut c = lvim_fuzzy_plugin::Modes::load(&roots, "lvim-fuzzy-cli", &toml::Table::new(), wake);
     let answer = c.ask(std::time::Duration::from_secs(5));
     c.stop();
     match answer {
-        Ok(list) => (list.iter().filter_map(mode_of).collect(), None),
+        Ok(list) => {
+            write_cache(&key, &list);
+            (list.iter().filter_map(mode_of).collect(), None)
+        }
         Err(e) => (Vec::new(), Some(e)),
     }
 }
@@ -253,5 +327,28 @@ mod tests {
                 .any(|x| x.starts_with("--command=") && x.contains("'health'"))
         );
         assert!(!a.iter().any(|x| x.starts_with("--query=")));
+    }
+}
+
+#[cfg(test)]
+mod cache_tests {
+    use super::*;
+
+    /// The key follows the files the answer is made of: a changed manifest or an added plugin gives another key.
+    #[test]
+    fn the_cache_key_follows_the_plugin_files() {
+        let d = lvim_fuzzy_plugin::testutil::TempDir::new("lfz-modes-key", "t");
+        let p = d.join("lvim-fuzzy-plugin-modes");
+        std::fs::create_dir_all(&p).unwrap();
+        std::fs::write(p.join("plugin.toml"), "modes = true\n").unwrap();
+        let roots = vec![d.clone()];
+        let k1 = cache_key(&roots);
+        assert_eq!(k1, cache_key(&roots), "the same files, the same key");
+        std::fs::write(p.join("plugin.toml"), "modes = true\n# more\n").unwrap();
+        let k2 = cache_key(&roots);
+        assert_ne!(k1, k2, "a changed manifest");
+        std::fs::write(d.join("lvim-fuzzy-plugin-modes.toml"), "[modes.x]\n").unwrap();
+        assert_ne!(k2, cache_key(&roots), "an override file appeared");
+        let _ = std::fs::remove_dir_all(&d);
     }
 }

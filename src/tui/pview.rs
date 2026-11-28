@@ -386,7 +386,7 @@ impl App {
             let y = inner.y + r as u16;
             for c in 0..gw {
                 let cell = &g.cells[r * g.w + c];
-                if cell.text.is_empty() {
+                if cell.as_str().is_empty() {
                     continue; // trailing half of a wide char
                 }
                 let st = g.style(cell.hl);
@@ -398,7 +398,7 @@ impl App {
                         ..Style::default()
                     },
                 );
-                cv.put(x, y, &cell.text, st, inner.x + inner.w);
+                cv.put(x, y, cell.as_str(), st, inner.x + inner.w);
             }
         }
         let (top, bot, total) = g.view;
@@ -1020,11 +1020,7 @@ impl App {
             && !self.hidden("scrollbar-right")
         {
             let bar = ((body_h * body_h) / body_total).max(1);
-            let pos = if max_off == 0 {
-                0
-            } else {
-                off * (body_h - bar) / max_off
-            };
+            let pos = (off * (body_h - bar)).checked_div(max_off).unwrap_or(0);
             let x = if rt && self.pv.bar_panel_bg.is_none() {
                 r.x + r.w - 1
             } else {

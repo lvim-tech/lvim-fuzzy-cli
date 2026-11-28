@@ -71,4 +71,9 @@ fi
 case ":$PATH:" in *":$bin:"*) ;; *) echo "note: $bin is not in PATH";; esac
 # the plugin host and the preview / open plugins lfz runs through: fetched and built when missing
 boot=../lvim-fuzzy-plugin/scripts/bootstrap.sh
-if [ -f "$boot" ]; then sh "$boot" host preview open modes; else curl -fsSL https://raw.githubusercontent.com/lvim-tech/lvim-fuzzy-plugin/main/scripts/bootstrap.sh | sh -s -- host preview open modes; fi
+if [ -f "$boot" ]; then
+    sh "$boot" host preview open modes
+else
+    tmp=$(mktemp) && curl -fsSL https://raw.githubusercontent.com/lvim-tech/lvim-fuzzy-plugin/main/scripts/bootstrap.sh -o "$tmp" || { echo "install: cannot fetch bootstrap.sh (no network?)" >&2; rm -f "$tmp"; exit 1; }
+    rc=0; sh "$tmp" host preview open modes || rc=$?; rm -f "$tmp"; [ "$rc" -eq 0 ] || exit "$rc"
+fi

@@ -6,7 +6,7 @@
 //!            `?limit=N&offset=M` page the matches (default 100)
 //!
 //! `LVIM_FUZZY_API_KEY`, when set, must come as the `X-API-Key` header. Without
-//! `--listen-unsafe`, actions that run processes are refused.
+//! `--listen-unsafe`, actions that run processes are refused (also through `trigger(KEY)`: what the key runs counts).
 
 use std::io::{BufRead, BufReader, Read, Write};
 use std::sync::mpsc::{Sender, channel};
@@ -19,11 +19,11 @@ pub enum Req {
     State(usize, usize, Sender<String>),
 }
 
-/// Actions that start processes (refused without --listen-unsafe).
-pub const UNSAFE: &[&str] = &[
+/// Actions that start processes, or make one run (refused without --listen-unsafe). A new action of that kind goes here: the test below
+/// checks that every name in it is an action, and that every action whose name says it runs something is in it.
+pub const RUNS_PROCESS: &[&str] = &[
     "execute",
     "execute-silent",
-    "execute-multi",
     "become",
     "reload",
     "reload-sync",
@@ -31,16 +31,40 @@ pub const UNSAFE: &[&str] = &[
     "change-preview",
     "transform",
     "bg-transform",
+    // `open` runs what the open plugin / the mode says (an editor, a command), `switch-mode` another mode's source command, `cd` ends the
+    // finder with a folder for the shell to go to
+    "open",
+    "switch-mode",
+    "cd",
 ];
 
+/// Whether an action name is one that runs a process, or makes one run (the check that `RUNS_PROCESS` is complete is the test below).
 pub fn is_unsafe(action: &str) -> bool {
-    UNSAFE.contains(&action)
+    RUNS_PROCESS.contains(&action)
         || action.starts_with("transform-")
         || action.starts_with("bg-transform-")
 }
 
 /// Start listening; returns the address (port for TCP) for LVIM_FUZZY_PORT.
-pub fn start(spec: &str, tx: Sender<Req>) -> Result<String, String> {
+/// The way to the finder's loop: a request is sent on `tx`, and `wake` (when given) tells the loop to look at once instead of at its next tick.
+#[derive(Clone)]
+pub struct Link {
+    tx: Sender<Req>,
+    wake: Option<Sender<()>>,
+}
+
+impl Link {
+    fn send(&self, r: Req) -> Result<(), ()> {
+        self.tx.send(r).map_err(|_| ())?;
+        if let Some(w) = &self.wake {
+            let _ = w.send(());
+        }
+        Ok(())
+    }
+}
+
+pub fn start(spec: &str, tx: Sender<Req>, wake: Option<Sender<()>>) -> Result<String, String> {
+    let tx = Link { tx, wake };
     let key = std::env::var("LVIM_FUZZY_API_KEY")
         .ok()
         .filter(|k| !k.is_empty());
@@ -103,7 +127,7 @@ fn respond<W: Write>(mut w: W, code: u16, reason: &str, ctype: &str, body: &str)
     let _ = w.flush();
 }
 
-fn serve<R: Read, W: Write>(mut r: BufReader<R>, w: W, tx: &Sender<Req>, key: Option<&str>) {
+fn serve<R: Read, W: Write>(mut r: BufReader<R>, w: W, tx: &Link, key: Option<&str>) {
     let mut line = String::new();
     if r.read_line(&mut line).is_err() {
         return;
@@ -212,7 +236,7 @@ mod tests {
     #[test]
     fn serves_get_and_post() {
         let (tx, rx) = channel();
-        let port = start("0", tx).unwrap();
+        let port = start("0", tx, None).unwrap();
         // the finder side: answer one state query and one action request
         let h = thread::spawn(move || {
             for _ in 0..2 {
@@ -242,5 +266,26 @@ mod tests {
     fn json_and_safety() {
         assert_eq!(json_str("a\"b\n"), "\"a\\\"b\\n\"");
         assert!(is_unsafe("execute") && is_unsafe("transform-query") && !is_unsafe("change-query"));
+    }
+
+    /// Every action of the `--bind` language that runs a process, or makes one run, is refused without `--listen-unsafe`: nothing in
+    /// the list of actions that looks like one is missing from `RUNS_PROCESS`.
+    #[test]
+    fn every_action_that_runs_a_process_is_unsafe() {
+        for name in RUNS_PROCESS {
+            assert!(is_unsafe(name), "{name} runs a process");
+            // (a name that is no action — a renamed one — would leave the real one unguarded)
+            assert!(crate::keys::ACTIONS.iter().any(|a| a.trim_end_matches('(') == *name), "{name} is not an action any more");
+        }
+        for a in crate::keys::ACTIONS {
+            let n = a.trim_end_matches('(');
+            if n.starts_with("transform") || n.starts_with("bg-transform") || n.starts_with("execute") || n.starts_with("reload") {
+                assert!(is_unsafe(n), "{n}");
+            }
+        }
+        // the plain ones stay allowed
+        for n in ["accept", "change-query", "up", "toggle-preview", "trigger"] {
+            assert!(!is_unsafe(n), "{n}");
+        }
     }
 }

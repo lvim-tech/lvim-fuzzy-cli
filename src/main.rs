@@ -1,9 +1,10 @@
 //! lvim-fuzzy — a fuzzy finder for the terminal, compatible with fzf.
 
 mod config;
+// the fields of a line and the command templates live in the plugin crate (the modes plugin expands the same templates)
+pub use lvim_fuzzy_plugin::{fields, placeholder};
 mod doctor;
 mod engine;
-mod fields;
 mod help;
 mod look_state;
 mod item;
@@ -15,7 +16,6 @@ pub use lvim_fuzzy_ui::{ansi, canvas, filepreview, icons, nvim, pool, syntax, te
 mod matcher;
 mod modes;
 mod options;
-mod placeholder;
 mod popup;
 mod preview;
 mod previewers;
@@ -36,6 +36,7 @@ use reader::{Event, Feed};
 const VERSION: &str = env!("CARGO_PKG_VERSION");
 
 fn main() {
+    lvim_fuzzy_ui::termguard::install();
     tui::stage("main");
     let argv: Vec<String> = std::env::args().skip(1).collect();
     // started to BE the preview plugin (a process the plugin host runs): answer as it, nothing else
@@ -47,6 +48,10 @@ fn main() {
         }
     };
     tui::stage("exit");
+    // the temporary files of this run (the scratch directory, the pictures the terminal did not take)
+    lvim_fuzzy_ui::media::cleanup_files();
+    // a signal ended the finder: exit as a shell expects (128 + the signal)
+    lvim_fuzzy_ui::termguard::finish();
     std::process::exit(code);
 }
 
@@ -95,10 +100,13 @@ pub fn start_source(opts: &Options, feed: Feed) {
     let roots = opts.walker_root.clone();
     let skip = opts.walker_skip.clone();
     let mode_cmd = opts.command.clone();
+    // a mode named on the command line has its own source (a command, or the built-in walker): stdin is the source only when no mode was named
+    let mode_given = opts.mode_name.is_some();
     thread::spawn(move || {
         // a file on stdin, for the finder (which builds items): mapped, split and
         // built on every core, as --filter does, then handed over in big parts
         if mode_cmd.is_none()
+            && !mode_given
             && !stdin_tty
             && let Some(b) = feed.build.clone()
             && let Ok(input) = Input::read_file_only(&std::io::stdin())
@@ -107,18 +115,7 @@ pub fn start_source(opts: &Options, feed: Feed) {
             tui::stage("reader: mapped");
             let data = input.bytes();
             let b = b.read().unwrap();
-            let mut blocks = Vec::new();
-            let mut from = 0;
-            while from < data.len() {
-                let want = (from + (1 << 18)).min(data.len());
-                let end = if want == data.len() {
-                    want
-                } else {
-                    memchr::memchr(sep, &data[want..]).map_or(data.len(), |p| want + p + 1)
-                };
-                blocks.push((from, end));
-                from = end;
-            }
+            let blocks = reader::record_blocks(data, sep);
             // every record's bounds (per block, on every core), so the count is
             // known and the finder can size its list once
             let bounds: Vec<(usize, usize)> = blocks
@@ -158,7 +155,7 @@ pub fn start_source(opts: &Options, feed: Feed) {
         }
         if let Some(cmd) = mode_cmd {
             reader::read_command(&shell, &cmd, sep, &feed, feed.child.clone());
-        } else if !stdin_tty {
+        } else if !stdin_tty && !mode_given {
             reader::read_stream(std::io::stdin().lock(), sep, &feed);
         } else if let Some(cmd) = default_cmd {
             reader::read_command(&shell, &cmd, sep, &feed, feed.child.clone());
@@ -169,8 +166,11 @@ pub fn start_source(opts: &Options, feed: Feed) {
     });
 }
 
-/// Every mode: the built-in ones, then the config's.
+/// Every mode: the built-in ones, then the config's. Made at the first use (`all_modes`): `--version`, `--help`, the completions and a run
+/// with no mode never ask the modes plugin.
 pub static MODES: std::sync::OnceLock<Vec<modes::Mode>> = std::sync::OnceLock::new();
+/// The user's modes of the config (put into [`MODES`] after the built-in ones).
+pub static USER_MODES: std::sync::OnceLock<Vec<modes::Mode>> = std::sync::OnceLock::new();
 /// The user's own options (no subcommand, no query), re-applied when the
 /// finder switches to another mode.
 pub static PASSTHROUGH: std::sync::OnceLock<Vec<String>> = std::sync::OnceLock::new();
@@ -186,7 +186,11 @@ pub fn previewers() -> &'static [previewers::Previewer] {
 }
 
 pub fn all_modes() -> &'static [modes::Mode] {
-    MODES.get().map(Vec::as_slice).unwrap_or(&[])
+    MODES.get_or_init(|| {
+        let mut all = modes::builtin();
+        all.extend(USER_MODES.get().cloned().unwrap_or_default());
+        all
+    })
 }
 
 pub fn find_mode(name: &str) -> Option<&'static modes::Mode> {
@@ -374,16 +378,6 @@ fn real_main(argv_in: &[String]) -> Result<i32, String> {
         quiet_on_sigpipe();
         return Ok(doctor::run(explicit.as_deref()));
     }
-    // `lvim-fuzzy open --resolve PATH`: what to do with a file, as JSON — for a front end that is not Rust
-    if argv.first().map(String::as_str) == Some("open") && argv.get(1).map(String::as_str) == Some("--resolve") {
-        quiet_on_sigpipe();
-        return Ok(open_resolve_cmd(&argv[2..]));
-    }
-    // `lvim-fuzzy preview`: the preview engine for a front end that is not Rust (the Neovim picker), as JSON
-    if argv.first().map(String::as_str) == Some("preview") && !argv.iter().any(|a| a == "--list") {
-        quiet_on_sigpipe();
-        return Ok(preview_cmd(&argv[1..]));
-    }
     let cfg = match config::load(explicit.as_deref()) {
         Ok(c) => c,
         Err(errs) => {
@@ -394,9 +388,7 @@ fn real_main(argv_in: &[String]) -> Result<i32, String> {
             return Ok(2);
         }
     };
-    let mut all = modes::builtin();
-    all.extend(cfg.modes.iter().cloned());
-    let _ = MODES.set(all);
+    let _ = USER_MODES.set(cfg.modes.clone());
     let _ = PREVIEWERS.set(cfg.previewers.clone());
     let _ = PLUGINS.set(cfg.plugins.clone());
     // `--list` of a plugin: its type → engine map for lfz, with lfz's own `[plugins.<name>]` layer (so after the config)
@@ -404,9 +396,9 @@ fn real_main(argv_in: &[String]) -> Result<i32, String> {
         quiet_on_sigpipe();
         return Ok(plugin_list_cmd("lvim-fuzzy-plugin-open", &argv[2..]));
     }
-    if argv.first().map(String::as_str) == Some("preview") && argv.iter().any(|a| a == "--list") {
+    if argv.first().map(String::as_str) == Some("preview") && argv.get(1).map(String::as_str) == Some("--list") {
         quiet_on_sigpipe();
-        return Ok(preview_cmd(&argv[1..]));
+        return Ok(plugin_list_cmd("lvim-fuzzy-plugin-preview", &argv[2..]));
     }
 
     if matches!(
@@ -932,7 +924,7 @@ fn filter_lines(opts: &Options, texts: &[&str]) -> Result<i32, String> {
         }
     }
     out.flush().ok();
-    let code = if hits.len() == 0 { 1 } else { 0 };
+    let code = if hits.is_empty() { 1 } else { 0 };
     // the process ends here: freeing the store would only cost time
     std::mem::forget(hits);
     std::mem::forget(store);
@@ -946,7 +938,7 @@ fn filter(opts: &Options) -> Result<i32, String> {
     let mut header = opts.header_lines;
     let mut lines: Vec<String> = Vec::new();
     // stdin read here directly (else through the usual sources)
-    let direct = opts.command.is_none() && !std::io::stdin().is_terminal();
+    let direct = opts.command.is_none() && opts.mode_name.is_none() && !std::io::stdin().is_terminal();
     let mut built: Vec<(item::Item, String)> = if direct {
         // stdin: read it whole, find the records with memchr and build the
         // items on every core (no per-line reads or channel hops)
@@ -956,18 +948,7 @@ fn filter(opts: &Options) -> Result<i32, String> {
         tui::stage("filter: read");
         let data: &[u8] = input.bytes();
         // blocks of ~256 KiB cut at record ends, each split and built on its own core
-        let mut blocks = Vec::new();
-        let mut from = 0;
-        while from < data.len() {
-            let want = (from + (1 << 18)).min(data.len());
-            let end = if want == data.len() {
-                want
-            } else {
-                memchr::memchr(sep, &data[want..]).map_or(data.len(), |p| want + p + 1)
-            };
-            blocks.push((from, end));
-            from = end;
-        }
+        let blocks = reader::record_blocks(data, sep);
         // record bounds per block in parallel, then every item built in place
         let per_block: Vec<Vec<(usize, usize)>> = blocks
             .par_iter()
@@ -1033,6 +1014,7 @@ fn filter(opts: &Options) -> Result<i32, String> {
                 epoch: 0,
                 build: None,
                 child: None,
+                wake: None,
             },
         );
     } else {
@@ -1107,110 +1089,14 @@ fn filter(opts: &Options) -> Result<i32, String> {
         }
     }
     out.flush().ok();
-    let code = if hits.len() == 0 { 1 } else { 0 };
+    let code = if hits.is_empty() { 1 } else { 0 };
     // the process ends here: freeing a million items would only cost time
     std::mem::forget(hits);
     std::mem::forget(items);
     Ok(code)
 }
 
-/// `lvim-fuzzy preview --plugin ...` (the only form: every preview is a plugin's, see below).
-fn preview_cmd(args: &[String]) -> i32 {
-    if args.iter().any(|a| a == "--list") {
-        return plugin_list_cmd("lvim-fuzzy-plugin-preview", args);
-    }
-    if !args.iter().any(|a| a == "--plugin") {
-        eprintln!("usage: lvim-fuzzy-cli preview --plugin [--plugins JSON] [--host NAME] [--size COLSxROWS] [--px WxH] [--skip N] -- PATH");
-        return 2;
-    }
-    preview_plugin_cmd(args)
-}
-
-/// `lvim-fuzzy preview --plugin [--plugins JSON] [--host NAME] [--size COLSxROWS] -- PATH`: ask the preview plugins
-/// about a file and print their answer (a JSON array of instructions, `lvim_fuzzy_ui::provided`'s format; `[{"op":
-/// "pass"}]` when no plugin has anything). The Neovim picker is its client: `--plugins` is the picker's own
-/// `[plugins.<name>]` overrides as JSON, `--host lvim-fuzzy-picker` the tool the plugins see.
-fn preview_plugin_cmd(args: &[String]) -> i32 {
-    let (mut path, mut host, mut over, mut size) = (None, "lvim-fuzzy-picker".to_string(), serde_json::json!({}), (80u32, 24u32));
-    let (mut px, mut skip) = ((1000u32, 800u32), 0u32);
-    let mut it = args.iter();
-    while let Some(a) = it.next() {
-        match a.as_str() {
-            "--plugin" => {}
-            "--" => {
-                path = it.next().cloned();
-                break;
-            }
-            "--host" => host = it.next().cloned().unwrap_or(host),
-            "--plugins" => match it.next().map(|v| serde_json::from_str::<serde_json::Value>(v)) {
-                Some(Ok(v)) if v.is_object() => over = v,
-                _ => {
-                    eprintln!("lvim-fuzzy-cli: preview --plugins takes a JSON object: {{\"<plugin>\": {{...}}}}");
-                    return 2;
-                }
-            },
-            "--size" => {
-                let v = it.next().map(String::as_str).unwrap_or("");
-                if let Some(s) = v.split_once('x').and_then(|(w, h)| Some((w.parse().ok()?, h.parse().ok()?))) {
-                    size = s;
-                }
-            }
-            "--px" => {
-                let v = it.next().map(String::as_str).unwrap_or("");
-                if let Some(s) = v.split_once('x').and_then(|(w, h)| Some((w.parse().ok()?, h.parse().ok()?))) {
-                    px = s;
-                }
-            }
-            "--skip" => skip = it.next().and_then(|v| v.parse().ok()).unwrap_or(0),
-            p if !p.starts_with('-') && path.is_none() => path = Some(p.to_string()),
-            o => {
-                eprintln!("lvim-fuzzy-cli: preview --plugin: unknown option `{o}`");
-                return 2;
-            }
-        }
-    }
-    let Some(path) = path else {
-        eprintln!("usage: lvim-fuzzy-cli preview --plugin [--plugins JSON] [--host NAME] -- PATH");
-        return 2;
-    };
-    let pass = || println!(r#"[{{"op":"pass"}}]"#);
-    let own: toml::Table = toml::Value::try_from(&over).ok().and_then(|v| v.as_table().cloned()).unwrap_or_default();
-    let (wake, _rx) = std::sync::mpsc::channel();
-    let mut pl = plugin_host(&host, &own, wake);
-    if pl.is_empty() {
-        pass();
-        return 0;
-    }
-    let p = std::path::Path::new(&path);
-    let Some(ticket) = pl.request(p, serde_json::json!({"cols": size.0, "rows": size.1, "host": host, "max_px": [px.0, px.1], "skip": skip})) else {
-        pass();
-        return 0;
-    };
-    let until = std::time::Instant::now() + std::time::Duration::from_secs(8);
-    let code = loop {
-        if let Some(r) = pl.poll().into_iter().find(|r| r.ticket == ticket) {
-            match r.answer {
-                Ok(text) => println!("{text}"),
-                Err(e) => {
-                    eprintln!("lvim-fuzzy-cli: {e}");
-                    pass();
-                }
-            }
-            break 0;
-        }
-        if std::time::Instant::now() > until {
-            eprintln!("lvim-fuzzy-cli: the preview plugin did not answer in time");
-            pass();
-            break 0;
-        }
-        std::thread::sleep(std::time::Duration::from_millis(2));
-    };
-    pl.stop();
-    code
-}
-
 /// The plugin directories: `~/.config/lvim-plugins` (the one every lvim tool shares), or `$LVIM_PLUGIN_ROOTS`
-/// (`:`-separated; for tests and trying plugins out). The first is where the plugins are installed.
 pub(crate) fn plugin_roots() -> Vec<std::path::PathBuf> {
     match std::env::var_os("LVIM_PLUGIN_ROOTS") {
         Some(v) => std::env::split_paths(&v).collect(),
@@ -1244,7 +1130,7 @@ fn plugin_list_cmd(plugin: &str, args: &[String]) -> i32 {
     let mut it = args.iter();
     while let Some(a) = it.next() {
         match a.as_str() {
-            "--list" | "--resolve" => {}
+            "--list" => {}
             "--host" => host = it.next().cloned().unwrap_or(host),
             "--plugins" => match it.next().map(|v| serde_json::from_str::<serde_json::Value>(v)) {
                 Some(Ok(v)) if v.is_object() => over = Some(v),
@@ -1276,52 +1162,5 @@ fn plugin_list_cmd(plugin: &str, args: &[String]) -> i32 {
     let builtin = lvim_fuzzy_plugin::types::builtin_engines(&conf);
     let builtin: Vec<(&str, Option<&str>)> = builtin.iter().map(|(n, p)| (n.as_str(), p.as_deref())).collect();
     print!("{}", lvim_fuzzy_plugin::types::list(&conf, &builtin, &lvim_fuzzy_plugin::have));
-    0
-}
-
-/// `lvim-fuzzy open --resolve [--plugins JSON] [--host NAME] [--] PATH`: what the open plugin decided, for a front
-/// end that is not Rust (the Neovim picker): `{"action":"editor"}`, `{"action":"exec","cmd":"imv '/p/a.png'"}`,
-/// `{"action":"none"}` (no plugin has an answer) or `{"action":"missing","missing":["…"]}`. One rule — the plugin's
-/// configuration — for lvc, lfz and the picker.
-fn open_resolve_cmd(args: &[String]) -> i32 {
-    let (mut path, mut host, mut over) = (None, "lvim-fuzzy-picker".to_string(), serde_json::json!({}));
-    let mut it = args.iter();
-    while let Some(a) = it.next() {
-        match a.as_str() {
-            "--resolve" => {}
-            "--" => {
-                path = it.next().cloned();
-                break;
-            }
-            "--host" => host = it.next().cloned().unwrap_or(host),
-            "--plugins" => match it.next().map(|v| serde_json::from_str::<serde_json::Value>(v)) {
-                Some(Ok(v)) if v.is_object() => over = v,
-                _ => {
-                    eprintln!("lvim-fuzzy-cli: open --plugins takes a JSON object: {{\"<plugin>\": {{...}}}}");
-                    return 2;
-                }
-            },
-            p if !p.starts_with('-') && path.is_none() => path = Some(p.to_string()),
-            o => {
-                eprintln!("lvim-fuzzy-cli: open --resolve: unknown option `{o}`");
-                return 2;
-            }
-        }
-    }
-    let Some(path) = path else {
-        eprintln!("usage: lvim-fuzzy-cli open --resolve [--plugins JSON] [--host NAME] -- PATH");
-        return 2;
-    };
-    let own: toml::Table = toml::Value::try_from(&over).ok().and_then(|v| v.as_table().cloned()).unwrap_or_default();
-    let (wake, _rx) = std::sync::mpsc::channel();
-    let mut pl = plugin_host(&host, &own, wake);
-    let j = match open_decision(&mut pl, &host, &path) {
-        lvim_fuzzy_ui::open::Open::Editor => serde_json::json!({ "action": "editor" }),
-        lvim_fuzzy_ui::open::Open::Exec(cmd) => serde_json::json!({ "action": "exec", "cmd": cmd }),
-        lvim_fuzzy_ui::open::Open::Missing(m) => serde_json::json!({ "action": "missing", "missing": m }),
-        lvim_fuzzy_ui::open::Open::Pass => serde_json::json!({ "action": "none" }),
-    };
-    println!("{j}");
-    pl.stop();
     0
 }

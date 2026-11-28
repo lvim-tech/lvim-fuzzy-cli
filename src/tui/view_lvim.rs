@@ -770,7 +770,7 @@ impl App {
     /// The preview's top bar: icon · file name · its directory, on the bar fill.
     fn draw_winbar(&self, cv: &mut Canvas, l: &Look, r: Rect) {
         // with no matches there is nothing to name: no bar either
-        if self.hits.len() == 0 {
+        if self.hits.is_empty() {
             return;
         }
         cv.fill(
@@ -795,11 +795,11 @@ impl App {
         // file; with no matches the bar stays empty (no stale name)
         let target = target.or_else(|| {
             let label = &self.pv.label;
-            (self.hits.len() > 0 && !label.is_empty() && std::path::Path::new(label).exists())
+            (!self.hits.is_empty() && !label.is_empty() && std::path::Path::new(label).exists())
                 .then(|| label.clone())
         });
         let Some(path) = target else {
-            if self.hits.len() > 0 && !self.pv.label.is_empty() {
+            if !self.hits.is_empty() && !self.pv.label.is_empty() {
                 cv.put(
                     r.x,
                     r.y,

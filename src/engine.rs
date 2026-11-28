@@ -66,10 +66,8 @@ impl Engine {
         let resets = Arc::new(AtomicU64::new(0));
         let result = Arc::new(Mutex::new(None));
         let generation = Arc::new(AtomicU64::new(0));
-        let (tx, rx): (
-            Sender<(u64, String, bool, Scope)>,
-            Receiver<(u64, String, bool, Scope)>,
-        ) = channel();
+        type Request = (u64, String, bool, Scope);
+        let (tx, rx): (Sender<Request>, Receiver<Request>) = channel();
         {
             let items = items.clone();
             let result = result.clone();
@@ -204,7 +202,7 @@ mod tests {
 
     #[test]
     fn grep_scopes() {
-        let dir = std::env::temp_dir().join(format!("lvf-scope-{}", std::process::id()));
+        let dir = lvim_fuzzy_plugin::testutil::TempDir::new("lvf-scope", "t");
         std::fs::create_dir_all(&dir).unwrap();
         let a = dir.join("health.lua");
         let b = dir.join("other.lua");

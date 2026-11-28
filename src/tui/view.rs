@@ -308,7 +308,8 @@ impl App {
             .unwrap_or(0)
             .min(22) as u16;
         // render with category headings
-        let mut lines: Vec<(Option<String>, Option<&(String, String, String)>)> = Vec::new();
+        type Row<'a> = (Option<String>, Option<&'a (String, String, String)>);
+        let mut lines: Vec<Row> = Vec::new();
         let mut last_cat = String::new();
         for r in &rows {
             if r.0 != last_cat {
@@ -404,11 +405,7 @@ impl App {
         );
         if lines.len() > body_h && body_h > 0 {
             let bar = ((body_h * body_h) / lines.len()).max(1);
-            let pos = if max_off == 0 {
-                0
-            } else {
-                off * (body_h - bar) / max_off
-            };
+            let pos = (off * (body_h - bar)).checked_div(max_off).unwrap_or(0);
             for k in 0..bar {
                 // in the padding column right of the content, inside the border
                 let sx = inner.x + inner.w;

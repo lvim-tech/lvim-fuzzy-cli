@@ -44,16 +44,17 @@ pub(super) fn editor_command_many(
     if vimlike && targets.iter().any(|(_, l, _)| *l > 0) {
         // a quickfix file that outlives this process (the editor reads it
         // after the finder is gone)
-        let qf = std::env::temp_dir().join(format!("lvim-fuzzy-qf-{}.txt", std::process::id()));
+        let qf = lvim_fuzzy_ui::util::scratch().join("qf.txt");
         let text: String = targets
             .iter()
             .map(|(p, l, c)| format!("{}:{}:{}:\n", p, l.max(&1), c.max(&1)))
             .collect();
-        if std::fs::write(&qf, text).is_ok() {
-            return format!(
-                "{ed} -q {}",
-                crate::placeholder::quote(&qf.to_string_lossy())
-            );
+        if lvim_fuzzy_ui::util::write_new(&qf, text.as_bytes()).is_ok() {
+            // the editor deletes the file itself once it has read it (this finder is gone by then, and its directory with it — the editor
+            // has the file open by then); `-q` reads it at the start
+            let q = crate::placeholder::quote(&qf.to_string_lossy());
+            let del = crate::placeholder::quote(&format!("call delete('{}')", qf.to_string_lossy().replace('\'', "''")));
+            return format!("{ed} -q {q} +{del}");
         }
     }
     format!("{ed} {}", files.join(" "))
@@ -268,6 +269,7 @@ impl App {
             selected,
             query: &q,
             delimiter: &self.opts.delimiter,
+            scratch: &lvim_fuzzy_ui::util::scratch(),
         };
         let mut temps = Vec::new();
         let s = placeholder::expand(template, &ctx, &mut temps);
@@ -362,6 +364,7 @@ impl App {
             epoch: self.epoch,
             build: Some(self.shared_builder.clone()),
             child: Some(self.reload_child.clone()),
+            wake: Some(self.pv.wake.clone()),
         };
         let shell = self.shell.clone();
         let sep = if self.opts.read0 { 0u8 } else { b'\n' };
@@ -566,11 +569,10 @@ impl App {
                         self.qcur -= 1;
                         self.query.remove(self.qcur);
                         self.query_changed();
-                    } else if self.query.is_empty() {
-                        if let Some(acts) = self.keymap.get("backward-eof").cloned() {
+                    } else if self.query.is_empty()
+                        && let Some(acts) = self.keymap.get("backward-eof").cloned() {
                             return self.run_actions(&acts, term);
                         }
-                    }
                 }
                 "delete-char" | "delete-char/eof" => {
                     if self.query.is_empty() && a.name.ends_with("/eof") {
@@ -1027,6 +1029,7 @@ impl App {
                     let cmd = self.expand(&arg);
                     let c = self.command(&cmd);
                     let tx = self.bg_tx.clone();
+                    let wake = self.pv.wake.clone();
                     let g = self.bg_gen;
                     let slot = self.bg_child.clone();
                     std::thread::spawn(move || {
@@ -1038,6 +1041,7 @@ impl App {
                             })
                             .unwrap_or_default();
                         let _ = tx.send((g, target, out));
+                        let _ = wake.send(());
                     });
                 }
                 n if (n.starts_with("change-") || n.starts_with("transform-"))
@@ -1107,7 +1111,9 @@ mod editor_tests {
         assert_eq!(editor_command_many(None, &[t("a.rs", 3)]), "nvim +3 'a.rs'");
         let q = editor_command_many(None, &[t("a.rs", 3), t("b.rs", 7)]);
         assert!(q.starts_with("nvim -q "), "{q}");
-        let path = q.trim_start_matches("nvim -q ").trim_matches('\'');
+        // `nvim -q 'FILE' +'call delete(...)'`: the file is the first quoted word (the editor removes it after reading it)
+        let path = q.trim_start_matches("nvim -q '").split('\'').next().unwrap();
+        assert!(q.contains("call delete("), "{q}");
         assert_eq!(
             std::fs::read_to_string(path).unwrap(),
             "a.rs:3:1:\nb.rs:7:1:\n"

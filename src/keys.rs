@@ -192,7 +192,7 @@ fn action_known(name: &str, has_arg: bool) -> bool {
     if has_arg {
         ACTIONS.iter().any(|a| a.strip_suffix('(') == Some(name))
     } else {
-        ACTIONS.iter().any(|a| *a == name)
+        ACTIONS.contains(&name)
     }
 }
 

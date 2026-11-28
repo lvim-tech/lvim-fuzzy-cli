@@ -12,7 +12,7 @@ fn path() -> PathBuf {
         .filter(|d| !d.is_empty())
         .map(PathBuf::from)
         .or_else(|| std::env::var_os("HOME").map(|h| PathBuf::from(h).join(".local/state")))
-        .unwrap_or_else(|| PathBuf::from("/tmp"))
+        .unwrap_or_else(lvim_fuzzy_ui::util::scratch)
         .join("lvim-fuzzy/preview")
 }
 

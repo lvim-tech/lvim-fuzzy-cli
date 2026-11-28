@@ -190,6 +190,12 @@ pub fn run(explicit: Option<&str>) -> i32 {
     for m in builtin.iter().filter(|m| !m.missing().is_empty()) {
         r.info(format!("{}: needs {}", m.name, m.missing().join(", ")));
     }
+    // the cache of the plugin's answer (so that a run with a mode does not start the plugin): where it is, and whether it is the current one
+    match modes::cache_status() {
+        Some((path, true)) => r.ok(format!("modes cache {} is current (LVIM_FUZZY_NO_CACHE=1 turns it off)", path.display())),
+        Some((path, false)) => r.info(format!("modes cache {} is out of date — the next run with a mode makes it again (LVIM_FUZZY_NO_CACHE=1 turns it off)", path.display())),
+        None => r.info("the modes cache is off (LVIM_FUZZY_NO_CACHE) or has no place"),
+    }
     for m in &user_modes {
         if m.missing().is_empty() {
             r.ok(format!("user mode {}", m.name));
@@ -216,14 +222,14 @@ pub fn run(explicit: Option<&str>) -> i32 {
                     "--cmd",
                     "let g:lvim_fuzzy_preview = 1",
                     "-c",
-                    "lua io.stdout:write(pcall(require, 'lvim-fuzzy-cli.preview') and 'yes' or 'no')",
+                    &format!("lua io.stdout:write(pcall(require, '{}') and 'yes' or 'no')", lvim_fuzzy_ui::nvim::PREVIEW_MODULE),
                     "-c",
                     "qa!",
                 ],
             );
             match probe.as_deref() {
-                Some(s) if s.ends_with("yes") => r.ok("lvim-fuzzy-cli.preview is available: the Neovim preview marks the query"),
-                _ => r.warn("lvim-fuzzy-cli.preview is not loaded in Neovim: the preview opens files but does not mark the query (install the lvim-fuzzy-cli plugin)"),
+                Some(s) if s.ends_with("yes") => r.ok(format!("{} is available: the Neovim preview marks the query", lvim_fuzzy_ui::nvim::PREVIEW_MODULE)),
+                _ => r.warn(format!("{} is not loaded in Neovim: the preview opens files but does not mark the query (install the lvim-fuzzy-nvim plugin)", lvim_fuzzy_ui::nvim::PREVIEW_MODULE)),
             }
         }
         None => r.info("Neovim is not installed — the built-in file preview is used"),
@@ -290,7 +296,7 @@ pub fn run(explicit: Option<&str>) -> i32 {
         ("bat", "a common user previewer"),
     ] {
         if modes::on_path(prog) {
-            r.ok(format!("{prog}"));
+            r.ok(prog);
         } else {
             r.info(format!("{prog} not found ({what})"));
         }

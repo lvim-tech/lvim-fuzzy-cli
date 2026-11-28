@@ -34,6 +34,8 @@ pub struct Feed {
     /// Where a command source registers its process, so a reload (or the
     /// finder's exit) can stop it, the whole process group.
     pub child: Option<Arc<Mutex<Option<Child>>>>,
+    /// Told after every batch, so the finder's loop (which sleeps until something happens) looks at it at once.
+    pub wake: Option<Sender<()>>,
 }
 
 impl Feed {
@@ -49,8 +51,25 @@ impl Feed {
             }
             (e, _) => e,
         };
-        self.tx.send((self.epoch, e)).map_err(|_| ())
+        self.tx.send((self.epoch, e)).map_err(|_| ())?;
+        if let Some(w) = &self.wake {
+            let _ = w.send(());
+        }
+        Ok(())
     }
+}
+
+/// `data` cut into blocks of about 256 KiB, each ending at the end of a record (after a `sep`): the bounds `(from, to)` of each.
+pub fn record_blocks(data: &[u8], sep: u8) -> Vec<(usize, usize)> {
+    let mut blocks = Vec::new();
+    let mut from = 0;
+    while from < data.len() {
+        let want = (from + (1 << 18)).min(data.len());
+        let end = if want == data.len() { want } else { memchr::memchr(sep, &data[want..]).map_or(data.len(), |p| want + p + 1) };
+        blocks.push((from, end));
+        from = end;
+    }
+    blocks
 }
 
 /// Read `sep`-delimited records and send them in batches. Reads big blocks
@@ -451,6 +470,31 @@ fn walk_dir<'s>(
 
 
 #[cfg(test)]
+mod block_tests {
+    use super::record_blocks;
+
+    /// Blocks are cut after a separator, cover everything, and never split a record.
+    #[test]
+    fn blocks_end_at_records() {
+        let mut data = Vec::new();
+        for i in 0..120_000 {
+            data.extend_from_slice(format!("line {i}\n").as_bytes());
+        }
+        let blocks = record_blocks(&data, b'\n');
+        assert!(blocks.len() > 1);
+        assert_eq!(blocks[0].0, 0);
+        assert_eq!(blocks.last().unwrap().1, data.len());
+        for w in blocks.windows(2) {
+            assert_eq!(w[0].1, w[1].0, "no gap");
+        }
+        for (_, to) in &blocks {
+            assert_eq!(data[to - 1], b'\n');
+        }
+        assert!(record_blocks(b"", b'\n').is_empty());
+    }
+}
+
+#[cfg(test)]
 mod walk_tests {
     use super::*;
 
@@ -461,9 +505,10 @@ mod walk_tests {
             epoch: 0,
             build: None,
             child: None,
+            wake: None,
         };
         let r = root.to_string_lossy().into_owned();
-        walk(&[r.clone()], &w, &[".git".into(), "node_modules".into()], &feed);
+        walk(std::slice::from_ref(&r), &w, &[".git".into(), "node_modules".into()], &feed);
         drop(feed);
         let mut out: Vec<String> = Vec::new();
         for (_, e) in rx {
@@ -492,8 +537,7 @@ mod walk_tests {
     #[test]
     fn the_walker_lists_each_directory_once_and_the_same_way() {
         use std::os::unix::fs::symlink;
-        let base = std::env::temp_dir().join(format!("lvf-walk-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&base);
+        let base = lvim_fuzzy_plugin::testutil::TempDir::new("lvf-walk", "t");
         let root = base.join("root");
         let out = base.join("outside");
         std::fs::create_dir_all(root.join("real/sub")).unwrap();
