@@ -42,20 +42,9 @@ pub const RESERVED: &[&str] = &["mode", "modes", "config", "doctor", "help", "ve
 /// `become(command)`.
 pub fn open_action(e: &str) -> String {
     let e = e.trim();
-    let is_action = crate::keys::parse_binds(&format!("x:{e}")).is_ok_and(|b| {
-        b.iter().all(|(_, acts)| {
-            acts.iter().all(|a| {
-                crate::keys::ACTIONS
-                    .iter()
-                    .any(|n| n.trim_end_matches('(') == a.name)
-            })
-        })
-    });
-    if is_action {
-        e.to_string()
-    } else {
-        format!("become({e})")
-    }
+    let is_action = crate::keys::parse_binds(&format!("x:{e}"))
+        .is_ok_and(|b| b.iter().all(|(_, acts)| acts.iter().all(|a| crate::keys::ACTIONS.iter().any(|n| n.trim_end_matches('(') == a.name))));
+    if is_action { e.to_string() } else { format!("become({e})") }
 }
 
 /// The modes the plugin `lvim-fuzzy-plugin-modes` serves (asked once, at the first use), and why there are none when it does not answer.
@@ -64,7 +53,9 @@ static BUILTIN: std::sync::OnceLock<(Vec<Mode>, Option<String>)> = std::sync::On
 /// A mode from the plugin's JSON.
 fn mode_of(v: &serde_json::Value) -> Option<Mode> {
     let text = |k: &str| v.get(k).and_then(|x| x.as_str()).map(str::to_string);
-    let list = |k: &str| -> Vec<String> { v.get(k).and_then(|x| x.as_array()).map(|a| a.iter().filter_map(|x| x.as_str().map(str::to_string)).collect()).unwrap_or_default() };
+    let list = |k: &str| -> Vec<String> {
+        v.get(k).and_then(|x| x.as_array()).map(|a| a.iter().filter_map(|x| x.as_str().map(str::to_string)).collect()).unwrap_or_default()
+    };
     let name = text("name")?;
     Some(Mode {
         title: text("title").unwrap_or_else(|| name.clone()),
@@ -156,7 +147,10 @@ fn read_cache(key: &str) -> Option<Vec<Mode>> {
 pub(crate) fn cache_status() -> Option<(std::path::PathBuf, bool)> {
     let path = cache_file()?;
     let key = cache_key(&crate::plugin_roots());
-    let current = std::fs::read_to_string(&path).ok().and_then(|t| serde_json::from_str::<serde_json::Value>(&t).ok()).is_some_and(|v| v.get("key").and_then(|k| k.as_str()) == Some(key.as_str()));
+    let current = std::fs::read_to_string(&path)
+        .ok()
+        .and_then(|t| serde_json::from_str::<serde_json::Value>(&t).ok())
+        .is_some_and(|v| v.get("key").and_then(|k| k.as_str()) == Some(key.as_str()));
     Some((path, current))
 }
 
@@ -205,27 +199,19 @@ pub fn on_path(prog: &str) -> bool {
     if prog.contains('/') {
         return std::path::Path::new(prog).is_file();
     }
-    std::env::var_os("PATH")
-        .is_some_and(|p| std::env::split_paths(&p).any(|d| d.join(prog).is_file()))
+    std::env::var_os("PATH").is_some_and(|p| std::env::split_paths(&p).any(|d| d.join(prog).is_file()))
 }
 
 impl Mode {
     /// The programs the mode needs that are missing.
     pub fn missing(&self) -> Vec<String> {
-        self.requires
-            .iter()
-            .filter(|r| !on_path(r))
-            .cloned()
-            .collect()
+        self.requires.iter().filter(|r| !on_path(r)).cloned().collect()
     }
 
     /// The options that set the finder up for this mode (fzf syntax).
     /// `query` is the starting query (the grep pattern for `pattern` modes).
     pub fn args(&self, query: &str) -> Vec<String> {
-        let mut a = vec![
-            format!("--title={}", self.title),
-            format!("--mode-name={}", self.name),
-        ];
+        let mut a = vec![format!("--title={}", self.title), format!("--mode-name={}", self.name)];
         if let Some(cmd) = &self.command {
             if self.live {
                 a.push("--disabled".into());
@@ -280,16 +266,9 @@ mod tests {
     fn open_values() {
         assert_eq!(open_action("execute(less {})"), "execute(less {})");
         assert_eq!(open_action("accept"), "accept");
-        assert_eq!(
-            open_action("zellij attach {1}"),
-            "become(zellij attach {1})"
-        );
+        assert_eq!(open_action("zellij attach {1}"), "become(zellij attach {1})");
         let z = Mode { name: "z".into(), title: "Z".into(), open: Some("zellij attach {1}".into()), ..Mode::default() };
-        assert!(
-            z.args("").iter().any(|a| a.starts_with("--open=become(")),
-            "{:?}",
-            z.args("")
-        );
+        assert!(z.args("").iter().any(|a| a.starts_with("--open=become(")), "{:?}", z.args(""));
     }
 
     #[test]
@@ -312,8 +291,7 @@ mod tests {
         for md in &all {
             assert!(!RESERVED.contains(&md.name.as_str()));
             let args = md.args("x");
-            crate::options::Options::parse(&args)
-                .unwrap_or_else(|e| panic!("mode {}: {e}", md.name));
+            crate::options::Options::parse(&args).unwrap_or_else(|e| panic!("mode {}: {e}", md.name));
         }
     }
 
@@ -322,10 +300,7 @@ mod tests {
         let Some(all) = plugin_modes() else { return };
         let g = all.into_iter().find(|m| m.name == "grep-filter").unwrap();
         let a = g.args("health");
-        assert!(
-            a.iter()
-                .any(|x| x.starts_with("--command=") && x.contains("'health'"))
-        );
+        assert!(a.iter().any(|x| x.starts_with("--command=") && x.contains("'health'")));
         assert!(!a.iter().any(|x| x.starts_with("--query=")));
     }
 }

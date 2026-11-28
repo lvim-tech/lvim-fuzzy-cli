@@ -58,13 +58,7 @@ pub struct Config {
 }
 
 /// `[text]` (global or a look's): the look's texts as options.
-fn look_text(
-    v: &toml::Value,
-    what: &str,
-    args: &mut Vec<String>,
-    errs: &mut Vec<String>,
-    at: &dyn Fn(&str) -> String,
-) {
+fn look_text(v: &toml::Value, what: &str, args: &mut Vec<String>, errs: &mut Vec<String>, at: &dyn Fn(&str) -> String) {
     let Some(t) = v.as_table() else {
         errs.push(format!("{}: [{what}] must be a table", at(what)));
         return;
@@ -76,10 +70,7 @@ fn look_text(
             "loading" => "loading-text",
             "marker" => "marker",
             other => {
-                errs.push(format!(
-                    "{}: unknown key `{what}.{other}` (search, no_matches, loading, marker)",
-                    at(other)
-                ));
+                errs.push(format!("{}: unknown key `{what}.{other}` (search, no_matches, loading, marker)", at(other)));
                 continue;
             }
         };
@@ -91,13 +82,7 @@ fn look_text(
 }
 
 /// `[icons]`: `enabled`, and NAME = "icon" or ["icon", "color"].
-fn look_icons(
-    v: &toml::Value,
-    what: &str,
-    args: &mut Vec<String>,
-    errs: &mut Vec<String>,
-    at: &dyn Fn(&str) -> String,
-) {
+fn look_icons(v: &toml::Value, what: &str, args: &mut Vec<String>, errs: &mut Vec<String>, at: &dyn Fn(&str) -> String) {
     let Some(t) = v.as_table() else {
         errs.push(format!("{}: [{what}] must be a table", at(what)));
         return;
@@ -128,8 +113,7 @@ fn look_icons(
         }
         let spec = match iv {
             toml::Value::String(g) if !g.is_empty() => Some(g.clone()),
-            toml::Value::Array(a) => match a.iter().map(|x| x.as_str()).collect::<Option<Vec<_>>>()
-            {
+            toml::Value::Array(a) => match a.iter().map(|x| x.as_str()).collect::<Option<Vec<_>>>() {
                 Some(p) if p.len() == 2 && !p[0].is_empty() => Some(format!("{},{}", p[0], p[1])),
                 _ => None,
             },
@@ -137,23 +121,14 @@ fn look_icons(
         };
         match spec {
             Some(s) => args.push(format!("--icon={ik}={s}")),
-            None => errs.push(format!(
-                "{}: {what}.{ik} must be \"icon\" or [\"icon\", \"color\"]",
-                at(ik)
-            )),
+            None => errs.push(format!("{}: {what}.{ik} must be \"icon\" or [\"icon\", \"color\"]", at(ik))),
         }
     }
 }
 
 /// `[show]`: PART = true / false (title, counter, search-label, footer,
 /// icons, preview-title, separator, scrollbar, scrollbar-left, scrollbar-right).
-fn look_show(
-    v: &toml::Value,
-    what: &str,
-    args: &mut Vec<String>,
-    errs: &mut Vec<String>,
-    at: &dyn Fn(&str) -> String,
-) {
+fn look_show(v: &toml::Value, what: &str, args: &mut Vec<String>, errs: &mut Vec<String>, at: &dyn Fn(&str) -> String) {
     let Some(t) = v.as_table() else {
         errs.push(format!("{}: [{what}] must be a table", at(what)));
         return;
@@ -161,11 +136,7 @@ fn look_show(
     for (part, pv) in t {
         let key = part.replace('_', "-");
         if !crate::options::PARTS.contains(&key.as_str()) {
-            errs.push(format!(
-                "{}: unknown part `{what}.{part}` ({})",
-                at(part),
-                crate::options::PARTS.join(", ")
-            ));
+            errs.push(format!("{}: unknown part `{what}.{part}` ({})", at(part), crate::options::PARTS.join(", ")));
             continue;
         }
         match pv.as_bool() {
@@ -179,20 +150,14 @@ fn look_show(
 /// Where the config is read from (None = no config file in use).
 pub fn path(explicit: Option<&str>) -> Option<PathBuf> {
     if let Some(p) = explicit {
-        return if p.is_empty() {
-            None
-        } else {
-            Some(PathBuf::from(p))
-        };
+        return if p.is_empty() { None } else { Some(PathBuf::from(p)) };
     }
     if let Ok(p) = std::env::var("LVIM_FUZZY_CONFIG")
         && !p.is_empty()
     {
         return Some(PathBuf::from(p));
     }
-    crate::lvim::theme_dirs()
-        .first()
-        .and_then(|d| d.parent().map(|c| c.join("config.toml")))
+    crate::lvim::theme_dirs().first().and_then(|d| d.parent().map(|c| c.join("config.toml")))
 }
 
 /// The 1-based line where `needle` first appears (for error messages).
@@ -204,14 +169,7 @@ fn line_of(text: &str, needle: &str) -> Option<usize> {
 /// is an error. Every problem is collected.
 pub fn load(explicit: Option<&str>) -> Result<Config, Vec<String>> {
     let Some(path) = path(explicit) else {
-        return Ok(Config {
-            path: None,
-            args: Vec::new(),
-            modes: Vec::new(),
-            previewers: Vec::new(),
-            plugins: toml::Table::new(),
-            shell: Default::default(),
-        });
+        return Ok(Config { path: None, args: Vec::new(), modes: Vec::new(), previewers: Vec::new(), plugins: toml::Table::new(), shell: Default::default() });
     };
     let text = match std::fs::read_to_string(&path) {
         Ok(t) => t,
@@ -228,9 +186,7 @@ pub fn load(explicit: Option<&str>) -> Result<Config, Vec<String>> {
         Err(e) => return Err(vec![format!("{}: {e}", path.display())]),
     };
     let file = path.display().to_string();
-    let doc: toml::Table = text
-        .parse()
-        .map_err(|e: toml::de::Error| vec![format!("{file}: {}", e.to_string().trim())])?;
+    let doc: toml::Table = text.parse().map_err(|e: toml::de::Error| vec![format!("{file}: {}", e.to_string().trim())])?;
     let mut errs: Vec<String> = Vec::new();
     let mut pre_errs: Vec<String> = Vec::new();
     let mut args: Vec<String> = Vec::new();
@@ -240,9 +196,7 @@ pub fn load(explicit: Option<&str>) -> Result<Config, Vec<String>> {
     let mut previewers: Vec<crate::previewers::Previewer> = Vec::new();
     if let Some(v) = doc.get("previewers") {
         match v.as_table() {
-            None => pre_errs.push(format!(
-                "{file}: [previewers] must be a table of previewers"
-            )),
+            None => pre_errs.push(format!("{file}: [previewers] must be a table of previewers")),
             Some(t) => {
                 for (name, pv) in t {
                     let where_ = match line_of(&text, &format!("previewers.{name}")) {
@@ -262,28 +216,24 @@ pub fn load(explicit: Option<&str>) -> Result<Config, Vec<String>> {
         None => file.clone(),
     };
 
-    let string =
-        |errs: &mut Vec<String>, v: &toml::Value, what: &str, key: &str| -> Option<String> {
-            match v.as_str() {
-                Some(s) => Some(s.to_string()),
-                None => {
-                    errs.push(format!("{}: `{what}` must be a string", at(key)));
-                    None
-                }
+    let string = |errs: &mut Vec<String>, v: &toml::Value, what: &str, key: &str| -> Option<String> {
+        match v.as_str() {
+            Some(s) => Some(s.to_string()),
+            None => {
+                errs.push(format!("{}: `{what}` must be a string", at(key)));
+                None
             }
-        };
-    let strings =
-        |errs: &mut Vec<String>, v: &toml::Value, what: &str, key: &str| -> Option<Vec<String>> {
-            match v.as_array() {
-                Some(a) if a.iter().all(|x| x.is_str()) => {
-                    Some(a.iter().map(|x| x.as_str().unwrap().to_string()).collect())
-                }
-                _ => {
-                    errs.push(format!("{}: `{what}` must be a list of strings", at(key)));
-                    None
-                }
+        }
+    };
+    let strings = |errs: &mut Vec<String>, v: &toml::Value, what: &str, key: &str| -> Option<Vec<String>> {
+        match v.as_array() {
+            Some(a) if a.iter().all(|x| x.is_str()) => Some(a.iter().map(|x| x.as_str().unwrap().to_string()).collect()),
+            _ => {
+                errs.push(format!("{}: `{what}` must be a list of strings", at(key)));
+                None
             }
-        };
+        }
+    };
 
     for (k, v) in &doc {
         match k.as_str() {
@@ -330,10 +280,7 @@ pub fn load(explicit: Option<&str>) -> Result<Config, Vec<String>> {
                                 if let Some(list) = strings(&mut errs, pv, "preview.order", "order") {
                                     let bad: Vec<&String> = list
                                         .iter()
-                                        .filter(|x| {
-                                            !matches!(x.as_str(), "plugin" | "nvim" | "file" | "command")
-                                                && !previewers.iter().any(|p| &p.name == *x)
-                                        })
+                                        .filter(|x| !matches!(x.as_str(), "plugin" | "nvim" | "file" | "command") && !previewers.iter().any(|p| &p.name == *x))
                                         .collect();
                                     if bad.is_empty() {
                                         args.push(format!("--preview-order={}", list.join(",")));
@@ -355,10 +302,7 @@ pub fn load(explicit: Option<&str>) -> Result<Config, Vec<String>> {
                                     args.push(format!("--nvim-appname={s}"));
                                 }
                             }
-                            other => errs.push(format!(
-                                "{}: unknown key `preview.{other}` (order, nvim, nvim_appname)",
-                                at(other)
-                            )),
+                            other => errs.push(format!("{}: unknown key `preview.{other}` (order, nvim, nvim_appname)", at(other))),
                         }
                     }
                 }
@@ -397,12 +341,8 @@ pub fn load(explicit: Option<&str>) -> Result<Config, Vec<String>> {
                             errs.push(format!("{where_}: `{name}` is a subcommand, not a valid mode name"));
                             continue;
                         }
-                        if name.is_empty()
-                            || !name.chars().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-' || c == '_')
-                        {
-                            errs.push(format!(
-                                "{where_}: mode name `{name}` may use only a-z, 0-9, `-` and `_`"
-                            ));
+                        if name.is_empty() || !name.chars().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-' || c == '_') {
+                            errs.push(format!("{where_}: mode name `{name}` may use only a-z, 0-9, `-` and `_`"));
                             continue;
                         }
                         match parse_mode(name, mv, &where_) {
@@ -422,8 +362,7 @@ pub fn load(explicit: Option<&str>) -> Result<Config, Vec<String>> {
                                 let spec = match pv {
                                     toml::Value::String(s) => Some(s.clone()),
                                     toml::Value::Array(a) => {
-                                        let parts: Option<Vec<String>> =
-                                            a.iter().map(|x| x.as_str().map(str::to_string)).collect();
+                                        let parts: Option<Vec<String>> = a.iter().map(|x| x.as_str().map(str::to_string)).collect();
                                         match parts {
                                             Some(p) if p.iter().any(|s| s.contains(',')) => {
                                                 errs.push(format!("{}: popup.border: an element cannot be a comma", at("border")));
@@ -437,10 +376,7 @@ pub fn load(explicit: Option<&str>) -> Result<Config, Vec<String>> {
                                         }
                                     }
                                     _ => {
-                                        errs.push(format!(
-                                            "{}: popup.border must be a style name or an array of 8 strings",
-                                            at("border")
-                                        ));
+                                        errs.push(format!("{}: popup.border must be a style name or an array of 8 strings", at("border")));
                                         None
                                     }
                                 };
@@ -451,10 +387,7 @@ pub fn load(explicit: Option<&str>) -> Result<Config, Vec<String>> {
                                     }
                                 }
                             }
-                            other => errs.push(format!(
-                                "{}: unknown key `popup.{other}` (border)",
-                                at(other)
-                            )),
+                            other => errs.push(format!("{}: unknown key `popup.{other}` (border)", at(other))),
                         }
                     }
                 }
@@ -533,17 +466,11 @@ fn parse_mode(name: &str, v: &toml::Value, at: &str) -> Result<Mode, Vec<String>
     let Some(t) = v.as_table() else {
         return Err(vec![format!("{at}: [modes.{name}] must be a table")]);
     };
-    let mut m = Mode {
-        name: name.to_string(),
-        title: name.to_string(),
-        ..Mode::default()
-    };
+    let mut m = Mode { name: name.to_string(), title: name.to_string(), ..Mode::default() };
     for (k, val) in t {
         let s = || val.as_str().map(str::to_string);
         let list = || -> Option<Vec<String>> {
-            val.as_array()
-                .filter(|a| a.iter().all(|x| x.is_str()))
-                .map(|a| a.iter().map(|x| x.as_str().unwrap().to_string()).collect())
+            val.as_array().filter(|a| a.iter().all(|x| x.is_str())).map(|a| a.iter().map(|x| x.as_str().unwrap().to_string()).collect())
         };
         let bad = |what: &str| format!("{at}: modes.{name}.{k} must be {what}");
         match k.as_str() {
@@ -607,9 +534,7 @@ fn parse_mode(name: &str, v: &toml::Value, at: &str) -> Result<Mode, Vec<String>
         errs.push(format!("{at}: mode `{name}` needs a `command`"));
     }
     if m.live && m.pattern {
-        errs.push(format!(
-            "{at}: mode `{name}`: `live` and `pattern` exclude each other"
-        ));
+        errs.push(format!("{at}: mode `{name}`: `live` and `pattern` exclude each other"));
     }
     if errs.is_empty()
         && let Err(e) = crate::options::Options::parse(&m.args(""))
@@ -654,67 +579,38 @@ scope = "line"
         .unwrap();
         assert!(c.args.contains(&"--bar=top".to_string()));
         assert!(c.args.contains(&"--preview-order=file,command".to_string()));
-        assert!(
-            c.args
-                .contains(&"--bind=ctrl-o:execute(less {})".to_string())
-        );
+        assert!(c.args.contains(&"--bind=ctrl-o:execute(less {})".to_string()));
         assert_eq!(c.modes.len(), 1);
         assert_eq!(c.modes[0].name, "todo");
     }
 
     #[test]
     fn text_and_icons() {
-        let c = load_text(
-            "[text]\nsearch = \"Find\"\nno_matches = \"nothing\"\nmarker = \"*\"\n[icons]\nenabled = true\nrs = [\"R\", \"red\"]\ndir = \"D\"\n",
-        )
-        .unwrap();
+        let c = load_text("[text]\nsearch = \"Find\"\nno_matches = \"nothing\"\nmarker = \"*\"\n[icons]\nenabled = true\nrs = [\"R\", \"red\"]\ndir = \"D\"\n")
+            .unwrap();
         let o = crate::options::Options::parse(&c.args).unwrap();
         assert_eq!(o.prompt, "Find");
         assert_eq!(o.empty_text, "nothing");
         assert_eq!(o.marker.as_deref(), Some("*"));
         assert!(o.icons);
-        assert_eq!(
-            crate::lvim::icon_for(&o, "a/b.rs", false),
-            Some(("R", "red"))
-        );
-        assert_eq!(
-            crate::lvim::icon_for(&o, "a/b.lua", false),
-            Some((crate::lvim::icon("a/b.lua", false).0, "blue"))
-        );
-        assert_eq!(
-            crate::lvim::icon_for(&o, "a/src", true).map(|i| i.0),
-            Some("D")
-        );
+        assert_eq!(crate::lvim::icon_for(&o, "a/b.rs", false), Some(("R", "red")));
+        assert_eq!(crate::lvim::icon_for(&o, "a/b.lua", false), Some((crate::lvim::icon("a/b.lua", false).0, "blue")));
+        assert_eq!(crate::lvim::icon_for(&o, "a/src", true).map(|i| i.0), Some("D"));
         let off = load_text("[icons]\nenabled = false\n").unwrap();
         let o = crate::options::Options::parse(&off.args).unwrap();
         assert_eq!(crate::lvim::icon_for(&o, "a/b.rs", false), None);
-        let e = load_text("[text]\ncolor = \"x\"\n[icons]\nrs = 3\n")
-            .unwrap_err()
-            .join("\n");
-        assert!(
-            e.contains("unknown key `text.color`") && e.contains("icons.rs"),
-            "{e}"
-        );
+        let e = load_text("[text]\ncolor = \"x\"\n[icons]\nrs = 3\n").unwrap_err().join("\n");
+        assert!(e.contains("unknown key `text.color`") && e.contains("icons.rs"), "{e}");
     }
 
     #[test]
     fn texts_icons_and_parts_shown() {
-        let c = load_text(concat!(
-            "[text]\nsearch = \"Търси\"\n",
-            "[show]\ncounter = false\nsearch_label = false\n",
-            "[icons]\nrs = \"R\"\n",
-        ))
-        .unwrap();
+        let c = load_text(concat!("[text]\nsearch = \"Търси\"\n", "[show]\ncounter = false\nsearch_label = false\n", "[icons]\nrs = \"R\"\n",)).unwrap();
         let o = crate::options::Options::parse(&c.args).unwrap();
         assert_eq!(o.prompt, "Търси");
         assert!(o.hidden.contains("counter") && o.hidden.contains("search-label"));
-        assert_eq!(
-            crate::lvim::icon_for(&o, "a.rs", false).map(|i| i.0),
-            Some("R")
-        );
-        let e = load_text("style = \"full\"\n[show]\nbogus = false\n")
-            .unwrap_err()
-            .join("\n");
+        assert_eq!(crate::lvim::icon_for(&o, "a.rs", false).map(|i| i.0), Some("R"));
+        let e = load_text("style = \"full\"\n[show]\nbogus = false\n").unwrap_err().join("\n");
         assert!(e.contains("style") && e.contains("show.bogus"), "{e}");
     }
 
@@ -725,10 +621,7 @@ scope = "line"
             assert!(t.windows(2).all(|w| w[0].0 < w[1].0));
         }
         assert_eq!(crate::lvim::icon("x/Cargo.toml", false).1, "orange");
-        assert_eq!(
-            crate::lvim::icon("x/foo.test.tsx", false),
-            crate::lvim::icon("y.test.tsx", false)
-        );
+        assert_eq!(crate::lvim::icon("x/foo.test.tsx", false), crate::lvim::icon("y.test.tsx", false));
         let names = [
             "Makefile",
             "Dockerfile",
@@ -784,32 +677,17 @@ scope = "line"
 
     #[test]
     fn popup_border() {
-        let c = load_text(
-            "[popup]\nborder = [\"╭\", \"─\", \"╮\", \"│\", \"╯\", \"─\", \"╰\", \"│\"]\n",
-        )
-        .unwrap();
-        let arg = c
-            .args
-            .iter()
-            .find(|a| a.starts_with("--popup-border="))
-            .unwrap();
+        let c = load_text("[popup]\nborder = [\"╭\", \"─\", \"╮\", \"│\", \"╯\", \"─\", \"╰\", \"│\"]\n").unwrap();
+        let arg = c.args.iter().find(|a| a.starts_with("--popup-border=")).unwrap();
         let o = crate::options::Options::parse(std::slice::from_ref(arg)).unwrap();
         assert_eq!(o.popup_border[0], "╭");
         assert_eq!(o.popup_border[7], "│");
         let c = load_text("[popup]\nborder = \"none\"\n").unwrap();
         assert!(c.args.contains(&"--popup-border=none".to_string()));
-        let e = load_text("[popup]\nborder = [\"a\", \"b\"]\nshadow = 1\n")
-            .unwrap_err()
-            .join("\n");
-        assert!(
-            e.contains("popup.border") && e.contains("unknown key `popup.shadow`"),
-            "{e}"
-        );
+        let e = load_text("[popup]\nborder = [\"a\", \"b\"]\nshadow = 1\n").unwrap_err().join("\n");
+        assert!(e.contains("popup.border") && e.contains("unknown key `popup.shadow`"), "{e}");
         // the default: eight spaces
-        assert_eq!(
-            crate::options::Options::default().popup_border,
-            std::array::from_fn(|_| " ".to_string())
-        );
+        assert_eq!(crate::options::Options::default().popup_border, std::array::from_fn(|_| " ".to_string()));
     }
 
     #[test]

@@ -36,15 +36,8 @@ impl Report {
 
 /// Run `prog args` with a timeout-ish guard; Some(stdout) when it succeeded.
 fn output(prog: &str, args: &[&str]) -> Option<String> {
-    let out = Command::new(prog)
-        .args(args)
-        .stdin(Stdio::null())
-        .stderr(Stdio::null())
-        .output()
-        .ok()?;
-    out.status
-        .success()
-        .then(|| String::from_utf8_lossy(&out.stdout).trim().to_string())
+    let out = Command::new(prog).args(args).stdin(Stdio::null()).stderr(Stdio::null()).output().ok()?;
+    out.status.success().then(|| String::from_utf8_lossy(&out.stdout).trim().to_string())
 }
 
 /// The roles a theme file is expected to define.
@@ -56,11 +49,7 @@ fn expected_roles() -> Vec<String> {
 
 pub fn run(explicit: Option<&str>) -> i32 {
     let mut r = Report::default();
-    println!(
-        "lvim-fuzzy-cli doctor — {} ({})",
-        env!("CARGO_PKG_VERSION"),
-        crate::self_exe()
-    );
+    println!("lvim-fuzzy-cli doctor — {} ({})", env!("CARGO_PKG_VERSION"), crate::self_exe());
 
     // ── config ──────────────────────────────────────────────────────────────
     r.section("Config");
@@ -71,26 +60,16 @@ pub fn run(explicit: Option<&str>) -> i32 {
     match config::path(explicit) {
         None => r.info("no config file in use (--no-config)"),
         Some(p) if !p.is_file() => {
-            r.warn(format!(
-                "no config file at {} — the defaults apply",
-                p.display()
-            ));
+            r.warn(format!("no config file at {} — the defaults apply", p.display()));
         }
         Some(p) => match config::load(explicit) {
             Ok(c) => {
                 r.ok(format!("{} is valid", p.display()));
-                cfg_theme = c
-                    .args
-                    .iter()
-                    .find_map(|a| a.strip_prefix("--theme=").map(str::to_string));
+                cfg_theme = c.args.iter().find_map(|a| a.strip_prefix("--theme=").map(str::to_string));
                 user_modes = c.modes.clone();
                 previewers = c.previewers.clone();
                 shell_cfg = c.shell.clone();
-                r.info(format!(
-                    "{} user mode(s), {} previewer(s)",
-                    user_modes.len(),
-                    previewers.len()
-                ));
+                r.info(format!("{} user mode(s), {} previewer(s)", user_modes.len(), previewers.len()));
             }
             Err(errs) => {
                 for e in errs {
@@ -108,9 +87,7 @@ pub fn run(explicit: Option<&str>) -> i32 {
     match &dir {
         Some(d) if d.is_dir() => {
             let expected = expected_roles();
-            let mut entries: Vec<_> = std::fs::read_dir(d)
-                .map(|rd| rd.filter_map(Result::ok).map(|e| e.path()).collect())
-                .unwrap_or_default();
+            let mut entries: Vec<_> = std::fs::read_dir(d).map(|rd| rd.filter_map(Result::ok).map(|e| e.path()).collect()).unwrap_or_default();
             entries.sort();
             let mut good = 0;
             for f in entries.iter().filter(|p| p.extension().is_some_and(|x| x == "toml")) {
@@ -138,16 +115,11 @@ pub fn run(explicit: Option<&str>) -> i32 {
                 r.ok(format!("{} theme(s) in {} ({good} complete)", found.len(), d.display()));
             }
         }
-        Some(d) => r.warn(format!(
-            "no themes directory ({}) — the terminal's colours are used; themer creates it on the next switch",
-            d.display()
-        )),
+        Some(d) => r.warn(format!("no themes directory ({}) — the terminal's colours are used; themer creates it on the next switch", d.display())),
         None => r.warn("no home directory: themes cannot be found"),
     }
     // which theme a start would use, and from where
-    let env_theme = std::env::var("LVIM_FUZZY_THEME")
-        .ok()
-        .filter(|s| !s.is_empty());
+    let env_theme = std::env::var("LVIM_FUZZY_THEME").ok().filter(|s| !s.is_empty());
     let (name, source) = match (&env_theme, &cfg_theme) {
         (Some(e), _) => (Some(e.clone()), "$LVIM_FUZZY_THEME"),
         (None, Some(c)) => (Some(c.clone()), "the config"),
@@ -168,10 +140,7 @@ pub fn run(explicit: Option<&str>) -> i32 {
     if !modes::on_path("themer") {
         r.info("themer is not installed — themes are managed by hand");
     } else if target.is_file() {
-        r.ok(format!(
-            "themer switches lvim-fuzzy-cli's theme ({})",
-            target.display()
-        ));
+        r.ok(format!("themer switches lvim-fuzzy-cli's theme ({})", target.display()));
     } else {
         r.warn(format!("themer is installed but has no lvim-fuzzy-cli target ({}) — its theme switches skip lvim-fuzzy-cli", target.display()));
     }
@@ -183,28 +152,23 @@ pub fn run(explicit: Option<&str>) -> i32 {
         r.error(format!("no modes from `lvim-fuzzy-plugin-modes`: {why} (install it: lvim-fuzzy-plugin-modes/scripts/install.sh)"));
     }
     let usable = builtin.iter().filter(|m| m.missing().is_empty()).count();
-    r.ok(format!(
-        "{usable} of {} built-in modes can run",
-        builtin.len()
-    ));
+    r.ok(format!("{usable} of {} built-in modes can run", builtin.len()));
     for m in builtin.iter().filter(|m| !m.missing().is_empty()) {
         r.info(format!("{}: needs {}", m.name, m.missing().join(", ")));
     }
     // the cache of the plugin's answer (so that a run with a mode does not start the plugin): where it is, and whether it is the current one
     match modes::cache_status() {
         Some((path, true)) => r.ok(format!("modes cache {} is current (LVIM_FUZZY_NO_CACHE=1 turns it off)", path.display())),
-        Some((path, false)) => r.info(format!("modes cache {} is out of date — the next run with a mode makes it again (LVIM_FUZZY_NO_CACHE=1 turns it off)", path.display())),
+        Some((path, false)) => {
+            r.info(format!("modes cache {} is out of date — the next run with a mode makes it again (LVIM_FUZZY_NO_CACHE=1 turns it off)", path.display()))
+        }
         None => r.info("the modes cache is off (LVIM_FUZZY_NO_CACHE) or has no place"),
     }
     for m in &user_modes {
         if m.missing().is_empty() {
             r.ok(format!("user mode {}", m.name));
         } else {
-            r.warn(format!(
-                "user mode {}: needs {}",
-                m.name,
-                m.missing().join(", ")
-            ));
+            r.warn(format!("user mode {}: needs {}", m.name, m.missing().join(", ")));
         }
     }
 
@@ -229,7 +193,10 @@ pub fn run(explicit: Option<&str>) -> i32 {
             );
             match probe.as_deref() {
                 Some(s) if s.ends_with("yes") => r.ok(format!("{} is available: the Neovim preview marks the query", lvim_fuzzy_ui::nvim::PREVIEW_MODULE)),
-                _ => r.warn(format!("{} is not loaded in Neovim: the preview opens files but does not mark the query (install the lvim-fuzzy-nvim plugin)", lvim_fuzzy_ui::nvim::PREVIEW_MODULE)),
+                _ => r.warn(format!(
+                    "{} is not loaded in Neovim: the preview opens files but does not mark the query (install the lvim-fuzzy-nvim plugin)",
+                    lvim_fuzzy_ui::nvim::PREVIEW_MODULE
+                )),
             }
         }
         None => r.info("Neovim is not installed — the built-in file preview is used"),
@@ -241,10 +208,7 @@ pub fn run(explicit: Option<&str>) -> i32 {
                 let warming = out.lines().filter(|l| l.contains("\twarming\t")).count();
                 let taken = out.lines().filter(|l| l.contains("\ttaken\t")).count();
                 if free + warming > 0 {
-                    r.ok(format!(
-                        "pool: {free} free, {warming} warming, {taken} in use ({})",
-                        crate::pool::dir().display()
-                    ));
+                    r.ok(format!("pool: {free} free, {warming} warming, {taken} in use ({})", crate::pool::dir().display()));
                 } else {
                     r.warn("pool: runs but has no free instance (Neovim fails to warm up? see its log)");
                 }
@@ -257,15 +221,7 @@ pub fn run(explicit: Option<&str>) -> i32 {
         if missing.is_empty() {
             r.ok(format!("previewer {}", p.name));
         } else {
-            r.warn(format!(
-                "previewer {}: needs {} (skipped in the chain)",
-                p.name,
-                missing
-                    .iter()
-                    .map(|s| s.as_str())
-                    .collect::<Vec<_>>()
-                    .join(", ")
-            ));
+            r.warn(format!("previewer {}: needs {} (skipped in the chain)", p.name, missing.iter().map(|s| s.as_str()).collect::<Vec<_>>().join(", ")));
         }
     }
 
@@ -289,12 +245,9 @@ pub fn run(explicit: Option<&str>) -> i32 {
 
     // ── programs ────────────────────────────────────────────────────────────
     r.section("Programs");
-    for (prog, what) in [
-        ("rg", "grep, grep-filter"),
-        ("fd", "faster file listing in custom modes"),
-        ("git", "the git-* modes"),
-        ("bat", "a common user previewer"),
-    ] {
+    for (prog, what) in
+        [("rg", "grep, grep-filter"), ("fd", "faster file listing in custom modes"), ("git", "the git-* modes"), ("bat", "a common user previewer")]
+    {
         if modes::on_path(prog) {
             r.ok(prog);
         } else {
@@ -307,24 +260,18 @@ pub fn run(explicit: Option<&str>) -> i32 {
     let term = std::env::var("TERM").unwrap_or_default();
     let colorterm = std::env::var("COLORTERM").unwrap_or_default();
     if term.is_empty() || term == "dumb" {
-        r.warn(format!(
-            "TERM is \"{term}\": the finder needs a real terminal"
-        ));
+        r.warn(format!("TERM is \"{term}\": the finder needs a real terminal"));
     } else {
         r.ok(format!("TERM={term}"));
     }
     if colorterm == "truecolor" || colorterm == "24bit" {
         r.ok("truecolor (the themes' exact colours)");
     } else {
-        r.warn(format!(
-            "COLORTERM=\"{colorterm}\": themes are 24-bit; without truecolor they are approximated"
-        ));
+        r.warn(format!("COLORTERM=\"{colorterm}\": themes are 24-bit; without truecolor they are approximated"));
     }
     // what `theme = "terminal"` (and the popups' background) is built from
     match crate::lvim::terminal_colors() {
-        None => r.warn(
-            "the terminal did not answer the colour queries (OSC 10/11): the `terminal` theme uses plain ANSI colours",
-        ),
+        None => r.warn("the terminal did not answer the colour queries (OSC 10/11): the `terminal` theme uses plain ANSI colours"),
         Some(tc) => {
             let answered = tc.palette.iter().filter(|c| c.is_some()).count();
             let hex = |c: crossterm::style::Color| match c {
@@ -335,9 +282,7 @@ pub fn run(explicit: Option<&str>) -> i32 {
             if crate::lvim::Theme::from_terminal(tc).is_some() {
                 r.ok(format!("palette: {answered}/16 colours answered (OSC 4) — the `terminal` theme uses them"));
             } else {
-                r.warn(format!(
-                    "palette: {answered}/16 colours answered (OSC 4) — too few for the `terminal` theme, which falls back to plain ANSI colours"
-                ));
+                r.warn(format!("palette: {answered}/16 colours answered (OSC 4) — too few for the `terminal` theme, which falls back to plain ANSI colours"));
             }
         }
     }

@@ -12,30 +12,17 @@ pub(super) struct Menu {
 impl App {
     /// The modes matching the menu's filter (name, description, missing programs).
     fn menu_rows(&self) -> Vec<&'static crate::modes::Mode> {
-        let q = self
-            .menu
-            .as_ref()
-            .map(|m| m.query.to_lowercase())
-            .unwrap_or_default();
-        let mut ranked: Vec<(u8, usize, &'static crate::modes::Mode)> = crate::all_modes()
-            .iter()
-            .enumerate()
-            .filter_map(|(i, m)| mode_rank(m, &q).map(|r| (r, i, m)))
-            .collect();
+        let q = self.menu.as_ref().map(|m| m.query.to_lowercase()).unwrap_or_default();
+        let mut ranked: Vec<(u8, usize, &'static crate::modes::Mode)> =
+            crate::all_modes().iter().enumerate().filter_map(|(i, m)| mode_rank(m, &q).map(|r| (r, i, m))).collect();
         ranked.sort_by_key(|(r, i, _)| (*r, *i));
         ranked.into_iter().map(|(_, _, m)| m).collect()
     }
 
     pub(super) fn open_menu(&mut self) {
         let current = self.opts.mode_name.clone().unwrap_or_default();
-        let cursor = crate::all_modes()
-            .iter()
-            .position(|m| m.name == current)
-            .unwrap_or(0);
-        self.menu = Some(Menu {
-            query: String::new(),
-            cursor,
-        });
+        let cursor = crate::all_modes().iter().position(|m| m.name == current).unwrap_or(0);
+        self.menu = Some(Menu { query: String::new(), cursor });
     }
 
     /// A key while the menu is open; Some(mode) when one was chosen.
@@ -44,20 +31,8 @@ impl App {
         let menu = self.menu.as_mut()?;
         match name {
             "esc" | "f2" | "ctrl-c" | "ctrl-g" | "ctrl-q" => self.menu = None,
-            "up" | "ctrl-p" | "ctrl-k" | "shift-tab" | "scroll-up" => {
-                menu.cursor = if menu.cursor == 0 {
-                    rows.saturating_sub(1)
-                } else {
-                    menu.cursor - 1
-                }
-            }
-            "down" | "ctrl-n" | "ctrl-j" | "tab" | "scroll-down" => {
-                menu.cursor = if menu.cursor + 1 >= rows {
-                    0
-                } else {
-                    menu.cursor + 1
-                }
-            }
+            "up" | "ctrl-p" | "ctrl-k" | "shift-tab" | "scroll-up" => menu.cursor = if menu.cursor == 0 { rows.saturating_sub(1) } else { menu.cursor - 1 },
+            "down" | "ctrl-n" | "ctrl-j" | "tab" | "scroll-down" => menu.cursor = if menu.cursor + 1 >= rows { 0 } else { menu.cursor + 1 },
             "bspace" => {
                 menu.query.pop();
                 menu.cursor = 0;
@@ -70,10 +45,7 @@ impl App {
                 let pick = self.menu_rows().get(self.menu.as_ref()?.cursor).copied()?;
                 let missing = pick.missing();
                 if !missing.is_empty() {
-                    self.toast(
-                        format!("mode `{}` needs: {}", pick.name, missing.join(", ")),
-                        true,
-                    );
+                    self.toast(format!("mode `{}` needs: {}", pick.name, missing.join(", ")), true);
                     return None;
                 }
                 self.menu = None;
@@ -103,57 +75,27 @@ impl App {
             None => self.theme.get(Slot::Hl),
         };
         let (_, _, _, key, _, _, dim, prompt, input) = match look {
-            Some(l) => (
-                l.popup,
-                l.popup_border,
-                l.title,
-                l.help_key,
-                l.help_desc,
-                l.sel[0],
-                l.count,
-                l.prompt,
-                l.input,
-            ),
+            Some(l) => (l.popup, l.popup_border, l.title, l.help_key, l.help_desc, l.sel[0], l.count, l.prompt, l.input),
             None => {
                 let t = &self.theme;
-                let p = Style {
-                    bg: t.get(Slot::Bg).bg,
-                    ..t.get(Slot::Fg)
-                };
+                let p = Style { bg: t.get(Slot::Bg).bg, ..t.get(Slot::Fg) };
                 (
                     p,
                     t.get(Slot::Border),
                     t.get(Slot::Label),
                     [t.get(Slot::Hl), t.get(Slot::Hl)],
                     [p, p],
-                    Style {
-                        bg: t.get(Slot::CurBg).bg,
-                        ..t.get(Slot::CurFg)
-                    },
+                    Style { bg: t.get(Slot::CurBg).bg, ..t.get(Slot::CurFg) },
                     t.get(Slot::Info),
                     t.get(Slot::Prompt),
                     t.get(Slot::Query),
                 )
             }
         };
-        let name_w = crate::all_modes()
-            .iter()
-            .map(|m| str_width(&m.name))
-            .max()
-            .unwrap_or(8) as u16
-            + 2;
+        let name_w = crate::all_modes().iter().map(|m| str_width(&m.name)).max().unwrap_or(8) as u16 + 2;
         let w = area.w.saturating_sub(4).min(96);
-        let h = area
-            .h
-            .saturating_sub(2)
-            .min(rows.len() as u16 + 5)
-            .max(6.min(area.h));
-        let r = Rect {
-            x: area.x + (area.w - w) / 2,
-            y: area.y + (area.h - h) / 2,
-            w,
-            h,
-        };
+        let h = area.h.saturating_sub(2).min(rows.len() as u16 + 5).max(6.min(area.h));
+        let r = Rect { x: area.x + (area.w - w) / 2, y: area.y + (area.h - h) / 2, w, h };
         let pst = self.popup_style(look);
         let panel = pst.panel;
         let inner = self.popup_frame(cv, r, Some("Modes"), &pst);
@@ -161,38 +103,12 @@ impl App {
         // filter line
         let mut x = cv.put(inner.x, inner.y, "  Mode ", prompt, limit);
         x = cv.put(x, inner.y, " ", panel, limit);
-        cv.fill(
-            Rect {
-                x,
-                y: inner.y,
-                w: limit.saturating_sub(x),
-                h: 1,
-            },
-            input,
-        );
+        cv.fill(Rect { x, y: inner.y, w: limit.saturating_sub(x), h: 1 }, input);
         if menu.query.is_empty() {
-            cv.put(
-                x + 1,
-                inner.y,
-                "type to filter the modes",
-                Style {
-                    bg: input.bg,
-                    ..dim
-                },
-                limit,
-            );
+            cv.put(x + 1, inner.y, "type to filter the modes", Style { bg: input.bg, ..dim }, limit);
         } else {
             let e = cv.put(x + 1, inner.y, &menu.query, input, limit);
-            cv.put(
-                e,
-                inner.y,
-                "▏",
-                Style {
-                    bg: input.bg,
-                    ..input
-                },
-                limit,
-            );
+            cv.put(e, inner.y, "▏", Style { bg: input.bg, ..input }, limit);
         }
         let body_h = inner.h.saturating_sub(2) as usize;
         let off = menu.cursor.saturating_sub(body_h.saturating_sub(1));
@@ -202,55 +118,19 @@ impl App {
             // the description in the text colour; only the cursor row is lit
             let missing = m.missing();
             let chosen = i == menu.cursor;
-            let (ks, ds) = if chosen {
-                (pst.cursor, pst.cursor)
-            } else {
-                (
-                    Style {
-                        bg: panel.bg,
-                        ..key[0]
-                    },
-                    panel,
-                )
-            };
-            cv.fill(
-                Rect {
-                    x: inner.x,
-                    y,
-                    w: inner.w,
-                    h: 1,
-                },
-                ds,
-            );
+            let (ks, ds) = if chosen { (pst.cursor, pst.cursor) } else { (Style { bg: panel.bg, ..key[0] }, panel) };
+            cv.fill(Rect { x: inner.x, y, w: inner.w, h: 1 }, ds);
             // ● the mode running now, in the accent colour (apart from the cursor)
             let mark = if m.name == current { "● " } else { "  " };
-            let mut x = cv.put(
-                inner.x,
-                y,
-                mark,
-                Style {
-                    bg: ks.bg,
-                    ..prompt
-                },
-                limit,
-            );
+            let mut x = cv.put(inner.x, y, mark, Style { bg: ks.bg, ..prompt }, limit);
             // the name, with the part the filter matched lit up
-            let hl = Style {
-                bg: ks.bg,
-                ..matched
-            };
+            let hl = Style { bg: ks.bg, ..matched };
             let q = menu.query.to_lowercase();
             let lower = m.name.to_lowercase();
-            let span = (!q.is_empty())
-                .then(|| lower.find(&q).map(|p| (p, p + q.len())))
-                .flatten();
+            let span = (!q.is_empty()).then(|| lower.find(&q).map(|p| (p, p + q.len()))).flatten();
             let name_x = x;
             for (bi, ch) in m.name.char_indices() {
-                let st = if span.is_some_and(|(a, b)| bi >= a && bi < b) {
-                    hl
-                } else {
-                    ks
-                };
+                let st = if span.is_some_and(|(a, b)| bi >= a && bi < b) { hl } else { ks };
                 let mut buf = [0u8; 4];
                 x = cv.put(x, y, ch.encode_utf8(&mut buf), st, limit);
             }
@@ -262,24 +142,11 @@ impl App {
             if !missing.is_empty() {
                 d.push_str(&format!("  (needs {})", missing.join(", ")));
             }
-            let ds = if missing.is_empty() {
-                ds
-            } else {
-                Style { bg: ds.bg, ..dim }
-            };
+            let ds = if missing.is_empty() { ds } else { Style { bg: ds.bg, ..dim } };
             cv.put(x + 1, y, &d, ds, limit);
         }
         let hint = " ↑↓ choose · enter switch · esc close ";
-        cv.put(
-            r.x + (r.w.saturating_sub(str_width(hint) as u16)) / 2,
-            r.y + r.h - 1,
-            hint,
-            Style {
-                bg: panel.bg,
-                ..dim
-            },
-            r.x + r.w - 1,
-        );
+        cv.put(r.x + (r.w.saturating_sub(str_width(hint) as u16)) / 2, r.y + r.h - 1, hint, Style { bg: panel.bg, ..dim }, r.x + r.w - 1);
     }
 }
 
@@ -308,10 +175,7 @@ pub(super) fn mode_rank(m: &crate::modes::Mode, q: &str) -> Option<u8> {
         return Some(4);
     }
     let desc = m.description.to_lowercase();
-    if desc
-        .split(|c: char| !c.is_alphanumeric())
-        .any(|w| w.starts_with(q))
-    {
+    if desc.split(|c: char| !c.is_alphanumeric()).any(|w| w.starts_with(q)) {
         return Some(5);
     }
     if desc.contains(q) {
@@ -324,10 +188,7 @@ pub(super) fn mode_rank(m: &crate::modes::Mode, q: &str) -> Option<u8> {
 pub(super) fn switch_mode(mode: &str, query: &str) -> Result<i32, String> {
     let mut args = vec![mode.to_string()];
     let pass = crate::PASSTHROUGH.get().cloned().unwrap_or_default();
-    let mut pass: Vec<String> = pass
-        .into_iter()
-        .filter(|a| !a.starts_with("--query") && a != "-q")
-        .collect();
+    let mut pass: Vec<String> = pass.into_iter().filter(|a| !a.starts_with("--query") && a != "-q").collect();
     if !query.is_empty() {
         if query.starts_with('-') {
             pass.push(format!("--query={query}"));
@@ -344,10 +205,7 @@ pub(super) fn switch_mode(mode: &str, query: &str) -> Result<i32, String> {
     }
     #[cfg(not(unix))]
     {
-        let st = Command::new(crate::self_exe())
-            .args(&args)
-            .status()
-            .map_err(|e| e.to_string())?;
+        let st = Command::new(crate::self_exe()).args(&args).status().map_err(|e| e.to_string())?;
         Ok(st.code().unwrap_or(1))
     }
 }
@@ -360,11 +218,7 @@ mod tests {
     fn names_beat_descriptions() {
         let all = crate::modes::builtin();
         let rank = |q: &str| {
-            let mut v: Vec<(u8, usize, String)> = all
-                .iter()
-                .enumerate()
-                .filter_map(|(i, m)| mode_rank(m, q).map(|r| (r, i, m.name.clone())))
-                .collect();
+            let mut v: Vec<(u8, usize, String)> = all.iter().enumerate().filter_map(|(i, m)| mode_rank(m, q).map(|r| (r, i, m.name.clone()))).collect();
             v.sort();
             v.into_iter().map(|x| x.2).collect::<Vec<_>>()
         };

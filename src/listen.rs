@@ -40,9 +40,7 @@ pub const RUNS_PROCESS: &[&str] = &[
 
 /// Whether an action name is one that runs a process, or makes one run (the check that `RUNS_PROCESS` is complete is the test below).
 pub fn is_unsafe(action: &str) -> bool {
-    RUNS_PROCESS.contains(&action)
-        || action.starts_with("transform-")
-        || action.starts_with("bg-transform-")
+    RUNS_PROCESS.contains(&action) || action.starts_with("transform-") || action.starts_with("bg-transform-")
 }
 
 /// Start listening; returns the address (port for TCP) for LVIM_FUZZY_PORT.
@@ -65,15 +63,12 @@ impl Link {
 
 pub fn start(spec: &str, tx: Sender<Req>, wake: Option<Sender<()>>) -> Result<String, String> {
     let tx = Link { tx, wake };
-    let key = std::env::var("LVIM_FUZZY_API_KEY")
-        .ok()
-        .filter(|k| !k.is_empty());
+    let key = std::env::var("LVIM_FUZZY_API_KEY").ok().filter(|k| !k.is_empty());
     if spec.ends_with(".sock") || spec.contains('/') {
         #[cfg(unix)]
         {
             let _ = std::fs::remove_file(spec);
-            let l = std::os::unix::net::UnixListener::bind(spec)
-                .map_err(|e| format!("--listen {spec}: {e}"))?;
+            let l = std::os::unix::net::UnixListener::bind(spec).map_err(|e| format!("--listen {spec}: {e}"))?;
             let path = spec.to_string();
             thread::spawn(move || {
                 for s in l.incoming().flatten() {
@@ -100,10 +95,7 @@ pub fn start(spec: &str, tx: Sender<Req>, wake: Option<Sender<()>>) -> Result<St
         spec.to_string()
     };
     let l = std::net::TcpListener::bind(&addr).map_err(|e| format!("--listen {addr}: {e}"))?;
-    let port = l
-        .local_addr()
-        .map(|a| a.port().to_string())
-        .unwrap_or_default();
+    let port = l.local_addr().map(|a| a.port().to_string()).unwrap_or_default();
     thread::spawn(move || {
         for s in l.incoming().flatten() {
             let tx = tx.clone();
@@ -119,11 +111,7 @@ pub fn start(spec: &str, tx: Sender<Req>, wake: Option<Sender<()>>) -> Result<St
 }
 
 fn respond<W: Write>(mut w: W, code: u16, reason: &str, ctype: &str, body: &str) {
-    let _ = write!(
-        w,
-        "HTTP/1.1 {code} {reason}\r\nContent-Type: {ctype}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
-        body.len()
-    );
+    let _ = write!(w, "HTTP/1.1 {code} {reason}\r\nContent-Type: {ctype}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}", body.len());
     let _ = w.flush();
 }
 
@@ -163,13 +151,7 @@ fn serve<R: Read, W: Write>(mut r: BufReader<R>, w: W, tx: &Link, key: Option<&s
                 return respond(w, 400, "Bad Request", "text/plain", "short body\n");
             }
             let (rtx, rrx) = channel();
-            if tx
-                .send(Req::Actions(
-                    String::from_utf8_lossy(&body).trim().to_string(),
-                    rtx,
-                ))
-                .is_err()
-            {
+            if tx.send(Req::Actions(String::from_utf8_lossy(&body).trim().to_string(), rtx)).is_err() {
                 return;
             }
             match rrx.recv() {
@@ -180,19 +162,9 @@ fn serve<R: Read, W: Write>(mut r: BufReader<R>, w: W, tx: &Link, key: Option<&s
         }
         "GET" => {
             let q = target.split_once('?').map(|(_, q)| q).unwrap_or("");
-            let param = |name: &str| -> Option<usize> {
-                q.split('&')
-                    .find_map(|kv| kv.strip_prefix(name)?.strip_prefix('=')?.parse().ok())
-            };
+            let param = |name: &str| -> Option<usize> { q.split('&').find_map(|kv| kv.strip_prefix(name)?.strip_prefix('=')?.parse().ok()) };
             let (rtx, rrx) = channel();
-            if tx
-                .send(Req::State(
-                    param("limit").unwrap_or(100),
-                    param("offset").unwrap_or(0),
-                    rtx,
-                ))
-                .is_err()
-            {
+            if tx.send(Req::State(param("limit").unwrap_or(100), param("offset").unwrap_or(0), rtx)).is_err() {
                 return;
             }
             if let Ok(json) = rrx.recv() {
@@ -241,16 +213,8 @@ mod tests {
         let h = thread::spawn(move || {
             for _ in 0..2 {
                 match rx.recv().unwrap() {
-                    Req::State(limit, offset, r) => r
-                        .send(format!("{{\"limit\":{limit},\"offset\":{offset}}}"))
-                        .unwrap(),
-                    Req::Actions(body, r) => r
-                        .send(if body == "accept" {
-                            None
-                        } else {
-                            Some("bad".into())
-                        })
-                        .unwrap(),
+                    Req::State(limit, offset, r) => r.send(format!("{{\"limit\":{limit},\"offset\":{offset}}}")).unwrap(),
+                    Req::Actions(body, r) => r.send(if body == "accept" { None } else { Some("bad".into()) }).unwrap(),
                 }
             }
         });

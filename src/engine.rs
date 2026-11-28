@@ -23,28 +23,14 @@ fn scope_for(items: &Items, scope: Scope) -> Scope {
 }
 
 /// Compute the ordered hits for `query` over `items`, or None if cancelled.
-pub fn run_match(
-    items: &Items,
-    query: &str,
-    s: &MatchSettings,
-    cancel: Option<(&AtomicU64, u64)>,
-) -> Option<Hits> {
+pub fn run_match(items: &Items, query: &str, s: &MatchSettings, cancel: Option<(&AtomicU64, u64)>) -> Option<Hits> {
     run_match_in(items, query, s, cancel, None)
 }
 
 /// run_match, optionally over a subset: `subset` = (the previous matches,
 /// the first item index added since).
-pub fn run_match_in(
-    items: &Items,
-    query: &str,
-    s: &MatchSettings,
-    cancel: Option<(&AtomicU64, u64)>,
-    subset: Option<(&[u32], usize)>,
-) -> Option<Hits> {
-    let s = MatchSettings {
-        scope: scope_for(items, s.scope),
-        ..s.clone()
-    };
+pub fn run_match_in(items: &Items, query: &str, s: &MatchSettings, cancel: Option<(&AtomicU64, u64)>, subset: Option<(&[u32], usize)>) -> Option<Hits> {
+    let s = MatchSettings { scope: scope_for(items, s.scope), ..s.clone() };
     search(items.store(), query, &s, cancel, subset)
 }
 
@@ -91,24 +77,12 @@ impl Engine {
                     let reset = resets.load(Ordering::Relaxed);
                     let n = guard.len();
                     let scope = scope_for(&guard, scope);
-                    let settings = MatchSettings {
-                        sort,
-                        scope,
-                        ..settings.clone()
-                    };
+                    let settings = MatchSettings { sort, scope, ..settings.clone() };
                     let subset = last
                         .as_ref()
-                        .filter(|(q, sc, r, m, _)| {
-                            *sc == scope && *r == reset && *m <= n && narrows(q, &query)
-                        })
+                        .filter(|(q, sc, r, m, _)| *sc == scope && *r == reset && *m <= n && narrows(q, &query))
                         .map(|(_, _, _, m, idx)| (&idx[..], *m));
-                    let found = search(
-                        guard.store(),
-                        &query,
-                        &settings,
-                        Some((&generation, g)),
-                        subset,
-                    );
+                    let found = search(guard.store(), &query, &settings, Some((&generation, g)), subset);
                     drop(guard);
                     if let Some(h) = found {
                         // kept in item order: the next pass then reads the
@@ -120,13 +94,7 @@ impl Engine {
                 }
             });
         }
-        Engine {
-            items,
-            resets,
-            result,
-            generation,
-            tx,
-        }
+        Engine { items, resets, result, generation, tx }
     }
 
     /// Request a new match; returns its generation.
@@ -154,22 +122,14 @@ mod tests {
 
     #[test]
     fn items_keep_their_texts_in_the_store() {
-        let plain = ItemBuilder {
-            delimiter: Delimiter::Awk,
-            with_nth: None,
-            nth: None,
-            ansi: false,
-        };
+        let plain = ItemBuilder { delimiter: Delimiter::Awk, with_nth: None, nth: None, ansi: false };
         let items = items_of(&plain, vec!["a/b.rs:3:fn x".into(), "plain".into()]);
         // a plain item holds no text: the store has it
         assert!(items.at(0).extra.is_none());
         assert_eq!(items.at(0).raw(), "a/b.rs:3:fn x");
         assert_eq!(items.at(1).display(), "plain");
         // --with-nth: the line is kept, the store holds what is shown
-        let with = ItemBuilder {
-            with_nth: Some(crate::fields::parse_nth("2").unwrap()),
-            ..plain
-        };
+        let with = ItemBuilder { with_nth: Some(crate::fields::parse_nth("2").unwrap()), ..plain };
         let mut items = items_of(&with, vec!["one two three".into()]);
         assert_eq!(items.at(0).raw(), "one two three");
         assert_eq!(items.at(0).display(), "two ");
@@ -208,19 +168,10 @@ mod tests {
         let b = dir.join("other.lua");
         std::fs::write(&a, "local h = vim.health\nh.start('x')\n").unwrap();
         std::fs::write(&b, "-- mentions health here\nreturn 1\n").unwrap();
-        let bld = ItemBuilder {
-            delimiter: Delimiter::Awk,
-            with_nth: None,
-            nth: None,
-            ansi: false,
-        };
+        let bld = ItemBuilder { delimiter: Delimiter::Awk, with_nth: None, nth: None, ansi: false };
         let items = items_of(
             &bld,
-            vec![
-                format!("{}:2:h.start('x')", a.display()),
-                format!("{}:2:return 1", b.display()),
-                format!("{}:1:-- mentions health here", b.display()),
-            ],
+            vec![format!("{}:2:h.start('x')", a.display()), format!("{}:2:return 1", b.display()), format!("{}:1:-- mentions health here", b.display())],
         );
         assert!(items.at(0).grep.is_some());
         let ids = |scope| -> Vec<u32> {
@@ -240,23 +191,8 @@ mod tests {
 
     #[test]
     fn incremental_matches_equal_full_matches() {
-        let bld = ItemBuilder {
-            delimiter: Delimiter::Awk,
-            with_nth: None,
-            nth: None,
-            ansi: false,
-        };
-        let words = [
-            "lvim",
-            "fuzzy",
-            "picker",
-            "src",
-            "main",
-            "Config",
-            "théme",
-            "плъгин",
-            "test",
-        ];
+        let bld = ItemBuilder { delimiter: Delimiter::Awk, with_nth: None, nth: None, ansi: false };
+        let words = ["lvim", "fuzzy", "picker", "src", "main", "Config", "théme", "плъгин", "test"];
         let items = items_of(
             &bld,
             (0..4000u32)
@@ -267,11 +203,7 @@ mod tests {
                 .collect(),
         );
         let s = settings(Scope::All);
-        let order = |h: &Hits| {
-            (0..h.len())
-                .map(|i| h.get(i).unwrap())
-                .collect::<Vec<u32>>()
-        };
+        let order = |h: &Hits| (0..h.len()).map(|i| h.get(i).unwrap()).collect::<Vec<u32>>();
         let chains: [&[&str]; 5] = [
             &["l", "lv", "lvi", "lvim", "lvim f", "lvim fu"],
             &["s", "sr", "src", "src ^"],
@@ -283,10 +215,7 @@ mod tests {
             let mut prev: Option<(String, Vec<u32>)> = None;
             for q in chain {
                 let full = run_match(&items, q, &s, None).unwrap();
-                let subset = prev
-                    .as_ref()
-                    .filter(|(p, _)| narrows(p, q))
-                    .map(|(_, idx)| (&idx[..], items.len()));
+                let subset = prev.as_ref().filter(|(p, _)| narrows(p, q)).map(|(_, idx)| (&idx[..], items.len()));
                 let inc = run_match_in(&items, q, &s, None, subset).unwrap();
                 // the same items in the same order
                 assert_eq!(order(&full), order(&inc), "query {q:?}");

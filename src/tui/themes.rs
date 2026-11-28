@@ -20,31 +20,18 @@ impl App {
             return Vec::new();
         };
         let q = m.query.to_lowercase();
-        m.names
-            .iter()
-            .filter(|n| q.is_empty() || n.to_lowercase().contains(&q))
-            .cloned()
-            .collect()
+        m.names.iter().filter(|n| q.is_empty() || n.to_lowercase().contains(&q)).cloned().collect()
     }
 
     pub(super) fn open_theme_menu(&mut self) {
         if self.look.is_none() {
-            self.toast(
-                "themes belong to the lvim look (--style=lvim)".into(),
-                false,
-            );
+            self.toast("themes belong to the lvim look (--style=lvim)".into(), false);
             return;
         }
         let names = crate::lvim::Theme::list();
         let current = self.theme_name.clone();
         let cursor = names.iter().position(|n| *n == current).unwrap_or(0);
-        self.theme_menu = Some(ThemeMenu {
-            names,
-            query: String::new(),
-            cursor,
-            original: (self.look.clone(), self.theme.clone()),
-            original_name: current,
-        });
+        self.theme_menu = Some(ThemeMenu { names, query: String::new(), cursor, original: (self.look.clone(), self.theme.clone()), original_name: current });
     }
 
     /// Switch to theme `name` now (the picker previews it live).
@@ -80,10 +67,7 @@ impl App {
             "enter" => {
                 let name = self.theme_name.clone();
                 self.theme_menu = None;
-                self.toast(
-                    format!("theme {name} for this session (ctrl-w in the picker saves it)"),
-                    false,
-                );
+                self.toast(format!("theme {name} for this session (ctrl-w in the picker saves it)"), false);
                 return;
             }
             "ctrl-w" => {
@@ -96,19 +80,11 @@ impl App {
                 return;
             }
             "up" | "ctrl-p" | "ctrl-k" | "shift-tab" | "scroll-up" => {
-                m.cursor = if m.cursor == 0 {
-                    rows.len().saturating_sub(1)
-                } else {
-                    m.cursor - 1
-                };
+                m.cursor = if m.cursor == 0 { rows.len().saturating_sub(1) } else { m.cursor - 1 };
                 moved = true;
             }
             "down" | "ctrl-n" | "ctrl-j" | "tab" | "scroll-down" => {
-                m.cursor = if m.cursor + 1 >= rows.len() {
-                    0
-                } else {
-                    m.cursor + 1
-                };
+                m.cursor = if m.cursor + 1 >= rows.len() { 0 } else { m.cursor + 1 };
                 moved = true;
             }
             "bspace" => {
@@ -135,54 +111,23 @@ impl App {
         }
     }
 
-    pub(super) fn draw_theme_menu(
-        &self,
-        cv: &mut Canvas,
-        area: Rect,
-        look: Option<&crate::lvim::Look>,
-    ) {
+    pub(super) fn draw_theme_menu(&self, cv: &mut Canvas, area: Rect, look: Option<&crate::lvim::Look>) {
         let (Some(m), Some(l)) = (&self.theme_menu, look.or(self.look.as_ref())) else {
             return;
         };
         let rows = self.theme_rows();
         let w = area.w.saturating_sub(4).min(56);
-        let h = area
-            .h
-            .saturating_sub(2)
-            .min(rows.len() as u16 + 6)
-            .max(6.min(area.h));
+        let h = area.h.saturating_sub(2).min(rows.len() as u16 + 6).max(6.min(area.h));
         // top-right, so the finder behind it shows the theme
-        let r = Rect {
-            x: area.x + area.w.saturating_sub(w + 2),
-            y: area.y + 1,
-            w,
-            h,
-        };
+        let r = Rect { x: area.x + area.w.saturating_sub(w + 2), y: area.y + 1, w, h };
         let pst = self.popup_style(Some(l));
         let inner = self.popup_frame(cv, r, Some("Theme"), &pst);
         let limit = inner.x + inner.w;
         let mut x = cv.put(inner.x, inner.y, " 󰏘 ", l.prompt, limit);
         x = cv.put(x, inner.y, " ", pst.panel, limit);
-        cv.fill(
-            Rect {
-                x,
-                y: inner.y,
-                w: limit.saturating_sub(x),
-                h: 1,
-            },
-            l.input,
-        );
+        cv.fill(Rect { x, y: inner.y, w: limit.saturating_sub(x), h: 1 }, l.input);
         if m.query.is_empty() {
-            cv.put(
-                x + 1,
-                inner.y,
-                "type to filter",
-                Style {
-                    bg: l.input.bg,
-                    ..l.count
-                },
-                limit,
-            );
+            cv.put(x + 1, inner.y, "type to filter", Style { bg: l.input.bg, ..l.count }, limit);
         } else {
             cv.put(x + 1, inner.y, &m.query, l.input, limit);
         }
@@ -193,31 +138,10 @@ impl App {
             let y = inner.y + 2 + (i - off) as u16;
             // plain rows on the popup's background; only the cursor row is lit
             let st = if i == m.cursor { pst.cursor } else { pst.panel };
-            cv.fill(
-                Rect {
-                    x: inner.x,
-                    y,
-                    w: inner.w,
-                    h: 1,
-                },
-                st,
-            );
-            let mark = if *name == self.theme_name {
-                "● "
-            } else {
-                "  "
-            };
+            cv.fill(Rect { x: inner.x, y, w: inner.w, h: 1 }, st);
+            let mark = if *name == self.theme_name { "● " } else { "  " };
             // ● the theme in use, in the accent colour (apart from the cursor)
-            let x = cv.put(
-                inner.x,
-                y,
-                mark,
-                Style {
-                    bg: st.bg,
-                    ..l.prompt
-                },
-                limit,
-            );
+            let x = cv.put(inner.x, y, mark, Style { bg: st.bg, ..l.prompt }, limit);
             cv.put(x, y, name, st, limit);
         }
         if rows.is_empty() {
@@ -228,10 +152,7 @@ impl App {
             inner.x + (inner.w.saturating_sub(str_width(&hint) as u16)) / 2,
             inner.y + inner.h.saturating_sub(1),
             &hint,
-            Style {
-                bg: pst.panel.bg,
-                ..l.count
-            },
+            Style { bg: pst.panel.bg, ..l.count },
             r.x + r.w - 1,
         );
     }
@@ -256,9 +177,7 @@ pub(super) fn save_top_key(key: &str, value: &str) -> Result<String, String> {
         if t.starts_with('[') {
             in_table = true;
         }
-        let is_theme = t
-            .strip_prefix(key)
-            .is_some_and(|r| r.trim_start().starts_with('='));
+        let is_theme = t.strip_prefix(key).is_some_and(|r| r.trim_start().starts_with('='));
         if !in_table && !done && is_theme {
             out.push(line.clone());
             done = true;

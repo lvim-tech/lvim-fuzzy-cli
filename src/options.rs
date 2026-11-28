@@ -326,13 +326,7 @@ impl Default for Options {
             expect: Vec::new(),
             binds: Vec::new(),
             with_shell: None,
-            walker: Walker {
-                file: true,
-                dir: false,
-                follow: true,
-                hidden: true,
-                dup: false,
-            },
+            walker: Walker { file: true, dir: false, follow: true, hidden: true, dup: false },
             walker_root: vec![".".into()],
             walker_skip: vec![".git".into(), "node_modules".into()],
             history: None,
@@ -375,9 +369,7 @@ fn is_wrap(s: &str) -> bool {
 }
 fn is_popup(s: &str) -> bool {
     let first = s.split(',').next().unwrap_or("");
-    matches!(first, "center" | "top" | "bottom" | "left" | "right")
-        || first.ends_with('%')
-        || is_num(first)
+    matches!(first, "center" | "top" | "bottom" | "left" | "right") || first.ends_with('%') || is_num(first)
 }
 fn is_listen(s: &str) -> bool {
     is_num(s) || s.contains(':') || s.ends_with(".sock")
@@ -388,43 +380,23 @@ fn never(_: &str) -> bool {
 
 macro_rules! spec {
     ($l:expr) => {
-        Spec {
-            long: $l,
-            short: None,
-            arity: Arity::Flag,
-        }
+        Spec { long: $l, short: None, arity: Arity::Flag }
     };
     ($l:expr, $s:expr) => {
-        Spec {
-            long: $l,
-            short: Some($s),
-            arity: Arity::Flag,
-        }
+        Spec { long: $l, short: Some($s), arity: Arity::Flag }
     };
 }
 macro_rules! req {
     ($l:expr) => {
-        Spec {
-            long: $l,
-            short: None,
-            arity: Arity::Required,
-        }
+        Spec { long: $l, short: None, arity: Arity::Required }
     };
     ($l:expr, $s:expr) => {
-        Spec {
-            long: $l,
-            short: Some($s),
-            arity: Arity::Required,
-        }
+        Spec { long: $l, short: Some($s), arity: Arity::Required }
     };
 }
 macro_rules! opt {
     ($l:expr, $f:expr) => {
-        Spec {
-            long: $l,
-            short: None,
-            arity: Arity::Optional($f),
-        }
+        Spec { long: $l, short: None, arity: Arity::Optional($f) }
     };
 }
 
@@ -446,19 +418,14 @@ pub fn parse_popup_border(v: &str) -> Result<[String; 8], String> {
     if let Some(n) = named {
         return Ok(n.map(String::from));
     }
-    let parts: Vec<String> = v
-        .split(',')
-        .map(|p| p.trim_matches('"').trim_matches('\'').to_string())
-        .collect();
+    let parts: Vec<String> = v.split(',').map(|p| p.trim_matches('"').trim_matches('\'').to_string()).collect();
     if parts.len() != 8 {
         return Err(format!(
             "invalid --popup-border: {v} (a style: rounded, sharp, bold, double, block, thinblock, space, none; or 8 comma-separated strings)"
         ));
     }
     if let Some(p) = parts.iter().find(|p| crate::canvas::str_width(p) > 1) {
-        return Err(format!(
-            "invalid --popup-border: `{p}` is wider than one cell"
-        ));
+        return Err(format!("invalid --popup-border: `{p}` is wider than one cell"));
     }
     Ok(std::array::from_fn(|i| parts[i].clone()))
 }
@@ -491,16 +458,7 @@ pub fn completion_values(opt: &str) -> &'static [&'static str] {
         "popup" | "tmux" => &["center", "top", "bottom", "left", "right"],
         "typos" => &["0", "1", "2", "auto"],
         "exact-window" => &["4096", "0"],
-        "popup-border" => &[
-            "space",
-            "none",
-            "rounded",
-            "sharp",
-            "bold",
-            "double",
-            "block",
-            "thinblock",
-        ],
+        "popup-border" => &["space", "none", "rounded", "sharp", "bold", "double", "block", "thinblock"],
         _ => &[],
     }
 }
@@ -576,9 +534,7 @@ fn tokenize(args: &[String]) -> Result<Vec<Arg>, String> {
     let mut i = 0;
     let take_value = |i: &mut usize, name: &str| -> Result<String, String> {
         *i += 1;
-        args.get(*i)
-            .cloned()
-            .ok_or_else(|| format!("argument required: --{name}"))
+        args.get(*i).cloned().ok_or_else(|| format!("argument required: --{name}"))
     };
     while i < args.len() {
         let a = &args[i];
@@ -637,69 +593,37 @@ fn tokenize(args: &[String]) -> Result<Vec<Arg>, String> {
                     }
                 }
             };
-            out.push(Arg {
-                name: spec.long,
-                value,
-                negated,
-            });
+            out.push(Arg { name: spec.long, value, negated });
         } else if let Some(body) = a.strip_prefix('+').filter(|b| !b.is_empty()) {
             for c in body.chars() {
                 let spec = find_short(c).ok_or_else(|| format!("unknown option: +{c}"))?;
-                out.push(Arg {
-                    name: spec.long,
-                    value: None,
-                    negated: true,
-                });
+                out.push(Arg { name: spec.long, value: None, negated: true });
             }
         } else if let Some(body) = a.strip_prefix('-').filter(|b| !b.is_empty()) {
             let chars = body.char_indices();
             for (p, c) in chars {
                 let spec = find_short(c).ok_or_else(|| format!("unknown option: -{c}"))?;
                 match spec.arity {
-                    Arity::Flag => out.push(Arg {
-                        name: spec.long,
-                        value: None,
-                        negated: false,
-                    }),
+                    Arity::Flag => out.push(Arg { name: spec.long, value: None, negated: false }),
                     Arity::Optional(check) => {
                         let rest = &body[p + c.len_utf8()..];
                         if !rest.is_empty() && check(rest) {
-                            out.push(Arg {
-                                name: spec.long,
-                                value: Some(rest.into()),
-                                negated: false,
-                            });
+                            out.push(Arg { name: spec.long, value: Some(rest.into()), negated: false });
                             break;
                         }
                         if rest.is_empty()
                             && let Some(n) = args.get(i + 1).filter(|n| check(n))
                         {
                             i += 1;
-                            out.push(Arg {
-                                name: spec.long,
-                                value: Some(n.clone()),
-                                negated: false,
-                            });
+                            out.push(Arg { name: spec.long, value: Some(n.clone()), negated: false });
                             break;
                         }
-                        out.push(Arg {
-                            name: spec.long,
-                            value: None,
-                            negated: false,
-                        });
+                        out.push(Arg { name: spec.long, value: None, negated: false });
                     }
                     _ => {
                         let rest = &body[p + c.len_utf8()..];
-                        let v = if rest.is_empty() {
-                            take_value(&mut i, spec.long)?
-                        } else {
-                            rest.to_string()
-                        };
-                        out.push(Arg {
-                            name: spec.long,
-                            value: Some(v),
-                            negated: false,
-                        });
+                        let v = if rest.is_empty() { take_value(&mut i, spec.long)? } else { rest.to_string() };
+                        out.push(Arg { name: spec.long, value: Some(v), negated: false });
                         break;
                     }
                 }
@@ -730,12 +654,7 @@ fn parse_height(s: &str) -> Result<Height, String> {
     if percent && value > 100 {
         return Err(format!("invalid height: {s}"));
     }
-    Ok(Height {
-        value,
-        percent,
-        negative,
-        adaptive,
-    })
+    Ok(Height { value, percent, negative, adaptive })
 }
 
 /// `TRBL | TB,RL | T,RL,B | T,R,B,L`, each N or N%.
@@ -746,9 +665,7 @@ fn parse_trbl(s: &str) -> Result<[(u16, bool); 4], String> {
             Some(n) => (n, true),
             None => (p, false),
         };
-        n.parse::<u16>()
-            .map(|v| (v, pct))
-            .map_err(|_| format!("invalid margin/padding: {s}"))
+        n.parse::<u16>().map(|v| (v, pct)).map_err(|_| format!("invalid margin/padding: {s}"))
     };
     let v: Vec<(u16, bool)> = s.split(',').map(one).collect::<Result<_, _>>()?;
     Ok(match v.as_slice() {
@@ -785,8 +702,7 @@ fn parse_tiebreak(s: &str) -> Result<Vec<Tiebreak>, String> {
 }
 
 fn num<T: std::str::FromStr>(name: &str, v: &str) -> Result<T, String> {
-    v.parse()
-        .map_err(|_| format!("invalid value for --{name}: {v}"))
+    v.parse().map_err(|_| format!("invalid value for --{name}: {v}"))
 }
 
 impl Options {
@@ -846,13 +762,7 @@ impl Options {
         match n {
             "exact" => self.exact = !neg,
             "extended" => self.extended = !neg,
-            "ignore-case" => {
-                self.case = if neg {
-                    CaseMode::Respect
-                } else {
-                    CaseMode::Ignore
-                }
-            }
+            "ignore-case" => self.case = if neg { CaseMode::Respect } else { CaseMode::Ignore },
             "smart-case" => self.case = CaseMode::Smart,
             "scheme" => {
                 self.scheme = match val() {
@@ -862,34 +772,10 @@ impl Options {
                     s => return Err(format!("invalid scoring scheme: {s}")),
                 }
             }
-            "nth" => {
-                self.nth = if neg {
-                    None
-                } else {
-                    Some(fields::parse_nth(val())?)
-                }
-            }
-            "with-nth" => {
-                self.with_nth = if neg {
-                    None
-                } else {
-                    Some(fields::parse_nth(val())?)
-                }
-            }
-            "accept-nth" => {
-                self.accept_nth = if neg {
-                    None
-                } else {
-                    Some(fields::parse_nth(val())?)
-                }
-            }
-            "delimiter" => {
-                self.delimiter = if neg {
-                    Delimiter::Awk
-                } else {
-                    Delimiter::parse(val())
-                }
-            }
+            "nth" => self.nth = if neg { None } else { Some(fields::parse_nth(val())?) },
+            "with-nth" => self.with_nth = if neg { None } else { Some(fields::parse_nth(val())?) },
+            "accept-nth" => self.accept_nth = if neg { None } else { Some(fields::parse_nth(val())?) },
+            "delimiter" => self.delimiter = if neg { Delimiter::Awk } else { Delimiter::parse(val()) },
             "sort" => self.sort = !neg,
             "toggle-sort" => self.binds.push(format!("{}:toggle-sort", val())),
             "literal" => self.literal = !neg,
@@ -912,13 +798,7 @@ impl Options {
             "bold" => self.bold = !neg,
             "unicode" => self.unicode = !neg,
             "mouse" => self.mouse = !neg,
-            "height" => {
-                self.height = if neg {
-                    None
-                } else {
-                    Some(parse_height(val())?)
-                }
-            }
+            "height" => self.height = if neg { None } else { Some(parse_height(val())?) },
             "min-height" => {
                 if !neg {
                     self.min_height = num(n, val().trim_end_matches('+'))?;
@@ -940,13 +820,7 @@ impl Options {
             "scroll-off" => self.scroll_off = if neg { 0 } else { num(n, val())? },
             "hscroll" => self.hscroll = !neg,
             "hscroll-off" => self.hscroll_off = if neg { d.hscroll_off } else { num(n, val())? },
-            "marker" => {
-                self.marker = if neg {
-                    Some(String::new())
-                } else {
-                    Some(val().to_string())
-                }
-            }
+            "marker" => self.marker = if neg { Some(String::new()) } else { Some(val().to_string()) },
             "tabstop" => {
                 let t: usize = num(n, val())?;
                 if t < 1 {
@@ -954,42 +828,12 @@ impl Options {
                 }
                 self.tabstop = t;
             }
-            "scrollbar" => {
-                self.scrollbar = if neg {
-                    Some(String::new())
-                } else {
-                    v.map(str::to_string)
-                }
-            }
+            "scrollbar" => self.scrollbar = if neg { Some(String::new()) } else { v.map(str::to_string) },
             "input" => self.no_input = neg,
-            "prompt" => {
-                self.prompt = if neg {
-                    String::new()
-                } else {
-                    val().to_string()
-                }
-            }
-            "grep-pattern" => {
-                self.grep_pattern = if neg {
-                    String::new()
-                } else {
-                    val().to_string()
-                }
-            }
-            "empty-text" => {
-                self.empty_text = if neg {
-                    String::new()
-                } else {
-                    val().to_string()
-                }
-            }
-            "loading-text" => {
-                self.loading_text = if neg {
-                    String::new()
-                } else {
-                    val().to_string()
-                }
-            }
+            "prompt" => self.prompt = if neg { String::new() } else { val().to_string() },
+            "grep-pattern" => self.grep_pattern = if neg { String::new() } else { val().to_string() },
+            "empty-text" => self.empty_text = if neg { String::new() } else { val().to_string() },
+            "loading-text" => self.loading_text = if neg { String::new() } else { val().to_string() },
             "icons" => self.icons = !neg,
             "icon-mode" => {
                 let v = val();
@@ -1001,10 +845,8 @@ impl Options {
             "zellij-images" => self.zellij_images = !neg,
             "icon" => {
                 let v = val();
-                let (key, rest) = v
-                    .split_once('=')
-                    .filter(|(k, i)| !k.is_empty() && !i.is_empty())
-                    .ok_or_else(|| format!("invalid --icon: {v} (NAME=ICON[,COLOR])"))?;
+                let (key, rest) =
+                    v.split_once('=').filter(|(k, i)| !k.is_empty() && !i.is_empty()).ok_or_else(|| format!("invalid --icon: {v} (NAME=ICON[,COLOR])"))?;
                 let (glyph, color) = match rest.split_once(',') {
                     Some((g, c)) => (g.to_string(), Some(c.to_string())),
                     None => (rest.to_string(), None),
@@ -1013,63 +855,36 @@ impl Options {
                 self.icon_map.retain(|(k, _, _)| *k != key);
                 self.icon_map.push((key, glyph, color));
             }
-            "ghost" => {
-                self.ghost = if neg {
-                    String::new()
-                } else {
-                    val().to_string()
-                }
-            }
+            "ghost" => self.ghost = if neg { String::new() } else { val().to_string() },
             "filepath-word" => self.filepath_word = !neg,
             "preview" => self.preview = if neg { None } else { Some(val().to_string()) },
             "preview-window" => self.preview_window.push(val().to_string()),
-            "preview-nvim" => {
-                self.preview_nvim = if neg {
-                    None
-                } else {
-                    Some(v.unwrap_or("{}").to_string())
-                }
-            }
+            "preview-nvim" => self.preview_nvim = if neg { None } else { Some(v.unwrap_or("{}").to_string()) },
             "nvim" => self.nvim = val().to_string(),
             "nvim-appname" => self.nvim_appname = if neg { None } else { Some(val().to_string()) },
             "pool" => self.pool = !neg,
             "editor" => self.editor = if neg { None } else { Some(val().to_string()) },
             "exact-window" => {
                 let v = val();
-                self.exact_window = v.parse().map_err(|_| {
-                    format!(
-                        "invalid --exact-window: {v} (a number of characters; 0 = always exact)"
-                    )
-                })?;
+                self.exact_window = v.parse().map_err(|_| format!("invalid --exact-window: {v} (a number of characters; 0 = always exact)"))?;
             }
             "typos" => {
                 self.typos = match val() {
                     "auto" => crate::matcher::TYPOS_AUTO,
-                    v => v
-                        .parse::<u8>()
-                        .ok()
-                        .filter(|n| *n <= 2)
-                        .ok_or_else(|| format!("invalid --typos: {v} (0, 1, 2 or auto)"))?,
+                    v => v.parse::<u8>().ok().filter(|n| *n <= 2).ok_or_else(|| format!("invalid --typos: {v} (0, 1, 2 or auto)"))?,
                 };
             }
             "open" => {
                 // an action, or a plain command (= become(command))
                 let e = crate::modes::open_action(val());
-                crate::keys::parse_binds(&format!("x:{e}"))
-                    .map_err(|err| format!("--open: {err}"))?;
+                crate::keys::parse_binds(&format!("x:{e}")).map_err(|err| format!("--open: {err}"))?;
                 self.open = Some(e);
             }
             "preview-order" => {
-                let list: Vec<String> = val()
-                    .split(',')
-                    .map(|x| x.trim().to_string())
-                    .filter(|x| !x.is_empty())
-                    .collect();
+                let list: Vec<String> = val().split(',').map(|x| x.trim().to_string()).filter(|x| !x.is_empty()).collect();
                 for x in &list {
                     // built-in names or user previewers (checked when the finder starts)
-                    if !x.chars().all(|c| {
-                        c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-' || c == '_'
-                    }) {
+                    if !x.chars().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-' || c == '_') {
                         return Err(format!("invalid preview provider name: {x}"));
                     }
                 }
@@ -1115,42 +930,20 @@ impl Options {
             "command" => self.command = if neg { None } else { Some(val().to_string()) },
             "target" => self.target = if neg { None } else { Some(val().to_string()) },
             "mode-name" => self.mode_name = if neg { None } else { Some(val().to_string()) },
-            "config" => {
-                self.config = if neg {
-                    Some(String::new())
-                } else {
-                    Some(val().to_string())
-                }
-            }
+            "config" => self.config = if neg { Some(String::new()) } else { Some(val().to_string()) },
             "track" => self.track = !neg,
-            "margin" => {
-                self.margin = if neg {
-                    [(0, false); 4]
-                } else {
-                    parse_trbl(val())?
-                }
-            }
+            "margin" => self.margin = if neg { [(0, false); 4] } else { parse_trbl(val())? },
             "wrap" => self.wrap = !neg,
             "wrap-sign" => self.wrap_sign = val().to_string(),
             "raw" => self.raw = !neg,
             "multi-line" => self.multi_line = !neg,
-            "id-nth" => {
-                self.id_nth = if neg {
-                    None
-                } else {
-                    Some(fields::parse_nth(val())?)
-                }
-            }
+            "id-nth" => self.id_nth = if neg { None } else { Some(fields::parse_nth(val())?) },
             "freeze-left" => self.freeze_left = num(n, val())?,
             "bind-help" => self.bind_help = true,
             "config-template" => self.config_template = true,
             "popup-border" => self.popup_border = parse_popup_border(val())?,
             "listen" | "listen-unsafe" => {
-                self.listen = if neg {
-                    None
-                } else {
-                    Some(v.unwrap_or("").to_string())
-                };
+                self.listen = if neg { None } else { Some(v.unwrap_or("").to_string()) };
                 self.listen_unsafe = n == "listen-unsafe" && !neg;
             }
             "preview-wrap-sign" => self.preview_wrap_sign = val().to_string(),
@@ -1166,10 +959,7 @@ impl Options {
             "title" => self.title = if neg { None } else { Some(val().to_string()) },
             "title-pos" => {
                 if !matches!(val(), "left" | "center" | "right") {
-                    return Err(format!(
-                        "invalid title position: {} (left, center, right)",
-                        val()
-                    ));
+                    return Err(format!("invalid title position: {} (left, center, right)", val()));
                 }
                 self.title_pos = val().to_string();
             }
@@ -1180,22 +970,12 @@ impl Options {
                 self.bar = val().to_string();
             }
             "popup" | "tmux" => {
-                self.popup = if neg {
-                    None
-                } else {
-                    Some(v.unwrap_or("").to_string())
-                };
+                self.popup = if neg { None } else { Some(v.unwrap_or("").to_string()) };
                 if let Some(o) = &self.popup {
                     crate::popup::parse(o)?;
                 }
             }
-            "header" => {
-                self.header = if neg {
-                    Vec::new()
-                } else {
-                    val().lines().map(str::to_string).collect()
-                }
-            }
+            "header" => self.header = if neg { Vec::new() } else { val().lines().map(str::to_string).collect() },
             "header-lines" => self.header_lines = if neg { 0 } else { num(n, val())? },
             "query" => self.query = val().to_string(),
             "select-1" => self.select_1 = !neg,
@@ -1206,24 +986,13 @@ impl Options {
                 if neg {
                     self.expect.clear();
                 } else {
-                    self.expect.extend(
-                        val()
-                            .split(',')
-                            .filter(|s| !s.is_empty())
-                            .map(str::to_string),
-                    );
+                    self.expect.extend(val().split(',').filter(|s| !s.is_empty()).map(str::to_string));
                 }
             }
             "bind" => self.binds.push(val().to_string()),
             "with-shell" => self.with_shell = if neg { None } else { Some(val().to_string()) },
             "walker" => {
-                let mut w = Walker {
-                    file: false,
-                    dir: false,
-                    follow: false,
-                    hidden: false,
-                    dup: false,
-                };
+                let mut w = Walker { file: false, dir: false, follow: false, hidden: false, dup: false };
                 for p in val().split(',') {
                     match p {
                         "file" => w.file = true,
@@ -1316,23 +1085,14 @@ mod tests {
         ]);
         assert_eq!(o.preview_nvim.as_deref(), Some("{1}:{2}"));
         assert_eq!(o.nvim, "nvim -u NONE");
-        assert_eq!(
-            o.preview_order,
-            Some(vec!["file".to_string(), "command".to_string()])
-        );
-        assert_eq!(
-            (o.title.as_deref(), o.title_pos.as_str(), o.bar.as_str()),
-            (Some("Grep"), "center", "top")
-        );
+        assert_eq!(o.preview_order, Some(vec!["file".to_string(), "command".to_string()]));
+        assert_eq!((o.title.as_deref(), o.title_pos.as_str(), o.bar.as_str()), (Some("Grep"), "center", "top"));
         assert!(o.unsupported.is_empty(), "{:?}", o.unsupported);
         assert!(Options::parse(&["--bar=left".to_string()]).is_err());
     }
 
     #[test]
     fn words() {
-        assert_eq!(
-            shell_words(r#"--bind 'ctrl-a:select-all' --prompt="a b" x\ y"#).unwrap(),
-            vec!["--bind", "ctrl-a:select-all", "--prompt=a b", "x y"]
-        );
+        assert_eq!(shell_words(r#"--bind 'ctrl-a:select-all' --prompt="a b" x\ y"#).unwrap(), vec!["--bind", "ctrl-a:select-all", "--prompt=a b", "x y"]);
     }
 }

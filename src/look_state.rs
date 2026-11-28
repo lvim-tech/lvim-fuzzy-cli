@@ -56,11 +56,7 @@ pub fn get(minimal: bool) -> Saved {
             continue;
         }
         let mut w = v.split_whitespace();
-        return Saved {
-            visible: w.next().map(|s| s == "on"),
-            side: w.next().and_then(side_of),
-            size: w.next().and_then(|s| s.parse().ok()),
-        };
+        return Saved { visible: w.next().map(|s| s == "on"), side: w.next().and_then(side_of), size: w.next().and_then(|s| s.parse().ok()) };
     }
     Saved::default()
 }
@@ -69,9 +65,7 @@ pub fn get(minimal: bool) -> Saved {
 pub fn save(minimal: bool, visible: bool, side: Pos, size: Option<u16>) {
     let p = path();
     let other = key(!minimal);
-    let keep = std::fs::read_to_string(&p)
-        .ok()
-        .and_then(|t| t.lines().find(|l| l.split_once('=').is_some_and(|(k, _)| k.trim() == other)).map(str::to_string));
+    let keep = std::fs::read_to_string(&p).ok().and_then(|t| t.lines().find(|l| l.split_once('=').is_some_and(|(k, _)| k.trim() == other)).map(str::to_string));
     if let Some(d) = p.parent() {
         let _ = std::fs::create_dir_all(d);
     }

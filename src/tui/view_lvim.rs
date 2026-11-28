@@ -60,14 +60,7 @@ impl App {
         let mut v: Vec<String> = self
             .keymap
             .iter()
-            .filter(|(k, a)| {
-                a.len() == 1
-                    && a[0].name == action
-                    && a[0].arg.is_none()
-                    && !is_event(k)
-                    && !k.contains("scroll")
-                    && !k.contains("click")
-            })
+            .filter(|(k, a)| a.len() == 1 && a[0].name == action && a[0].arg.is_none() && !is_event(k) && !k.contains("scroll") && !k.contains("click"))
             .map(|(k, _)| k.clone())
             .collect();
         // prefer enter (the main key of whatever it does), then ctrl-chords,
@@ -89,17 +82,9 @@ impl App {
 
     /// The footer buttons: (key label, label, actions), in groups.
     fn footer_groups(&self) -> Vec<Vec<(String, String, Vec<Action>)>> {
-        let act = |n: &str| {
-            vec![Action {
-                name: n.to_string(),
-                arg: None,
-            }]
-        };
-        let one = |a: &str, label: &str| -> Option<(String, String, Vec<Action>)> {
-            self.keys_for(a)
-                .first()
-                .map(|k| (key_label(k), label.to_string(), act(a)))
-        };
+        let act = |n: &str| vec![Action { name: n.to_string(), arg: None }];
+        let one =
+            |a: &str, label: &str| -> Option<(String, String, Vec<Action>)> { self.keys_for(a).first().map(|k| (key_label(k), label.to_string(), act(a))) };
         let pair = |a: &str, b: &str, label: &str| -> Option<(String, String, Vec<Action>)> {
             let ka = self.keys_for(a);
             let kb = self.keys_for(b);
@@ -131,10 +116,7 @@ impl App {
         }
         let live = self.is_live();
         if live || self.live_stash.is_some() {
-            g2.extend(one(
-                "toggle-grep-filter",
-                if live { "grep" } else { "filter" },
-            ));
+            g2.extend(one("toggle-grep-filter", if live { "grep" } else { "filter" }));
         }
         // the scope picks what the FILTER reads; a live grep has no filter
         if (self.grep_input || self.opts.scope.is_some()) && !live {
@@ -150,24 +132,13 @@ impl App {
         g3.extend(one("mode-menu", "modes"));
         g3.extend(one("help", "help"));
         g3.extend(one("abort", "close"));
-        vec![g1, g2, g3]
-            .into_iter()
-            .filter(|g| !g.is_empty())
-            .collect()
+        vec![g1, g2, g3].into_iter().filter(|g| !g.is_empty()).collect()
     }
 
     fn lvim_title(&self) -> String {
-        let t = self
-            .opts
-            .title
-            .clone()
-            .unwrap_or_else(|| self.default_title.clone());
+        let t = self.opts.title.clone().unwrap_or_else(|| self.default_title.clone());
         let q = self.query_string();
-        let base = if q.is_empty() {
-            t.to_uppercase()
-        } else {
-            format!("{}: {}", t, q).to_uppercase()
-        };
+        let base = if q.is_empty() { t.to_uppercase() } else { format!("{}: {}", t, q).to_uppercase() };
         // live grep / grep results: which part the filter reads
         if self.is_live() {
             format!("{base} · grep")
@@ -180,16 +151,8 @@ impl App {
 
     fn lvim_counter(&self) -> String {
         let total = self.engine.items.read().unwrap().len();
-        let spin = if self.loading {
-            format!("{} ", SPINNER[self.spinner])
-        } else {
-            String::new()
-        };
-        let mut s = if self.query.is_empty() || !self.search {
-            format!("{spin}{total}")
-        } else {
-            format!("{spin}{}/{total}", self.matched_count())
-        };
+        let spin = if self.loading { format!("{} ", SPINNER[self.spinner]) } else { String::new() };
+        let mut s = if self.query.is_empty() || !self.search { format!("{spin}{total}") } else { format!("{spin}{}/{total}", self.matched_count()) };
         if !self.selected.is_empty() {
             s.push_str(&format!(" · {} marked", self.selected.len()));
         }
@@ -200,11 +163,7 @@ impl App {
         // the bar stops before the last column, where the preview's scrollbar stands (that column is the panel's, as the ring is)
         let w = if self.hidden("scrollbar-right") { w } else { w.saturating_sub(1) };
         cv.fill(Rect { x: 0, y, w, h: 1 }, l.title);
-        let counter = if self.hidden("counter") {
-            String::new()
-        } else {
-            format!(" {} ", self.lvim_counter())
-        };
+        let counter = if self.hidden("counter") { String::new() } else { format!(" {} ", self.lvim_counter()) };
         let cw = str_width(&counter) as u16;
         let title = format!(" {} ", self.lvim_title());
         let tw = (str_width(&title) as u16).min(w.saturating_sub(cw + 1));
@@ -301,11 +260,7 @@ impl App {
     fn draw_lvim_prompt(&self, cv: &mut Canvas, l: &Look, r: Rect) -> u16 {
         let limit = r.x + r.w;
         let field_st = lvim_fuzzy_ui::lvim::search_field(l);
-        let badge = if self.opts.prompt != "> " {
-            format!(" {} ", self.opts.prompt.trim_end())
-        } else {
-            " \u{f002} ".to_string()
-        };
+        let badge = if self.opts.prompt != "> " { format!(" {} ", self.opts.prompt.trim_end()) } else { " \u{f002} ".to_string() };
         let mut x = r.x;
         let minimal = self.opts.minimal;
         if minimal {
@@ -329,12 +284,7 @@ impl App {
         let cw = str_width(&counter) as u16;
         let full = limit;
         let limit = limit.saturating_sub(cw);
-        let field = Rect {
-            x,
-            y: r.y,
-            w: full.saturating_sub(x),
-            h: 1,
-        };
+        let field = Rect { x, y: r.y, w: full.saturating_sub(x), h: 1 };
         cv.fill(field, field_st);
         if minimal {
             // in the box the full look's counter has (the green one of the title bar)
@@ -344,38 +294,15 @@ impl App {
         let fx = x;
         let room = limit.saturating_sub(fx + 1) as usize;
         let mut skip = 0usize;
-        while skip < self.qcur
-            && str_width(&self.query[skip..self.qcur].iter().collect::<String>()) >= room.max(1)
-        {
+        while skip < self.qcur && str_width(&self.query[skip..self.qcur].iter().collect::<String>()) >= room.max(1) {
             skip += 1;
         }
         if self.query.is_empty() {
-            let ghost = if self.ghost.is_empty() {
-                "type to search…"
-            } else {
-                &self.ghost
-            };
-            cv.put(
-                fx,
-                r.y,
-                &truncate(ghost, room),
-                Style {
-                    fg: l.prompt.fg,
-                    bg: field_st.bg,
-                    ..l.count
-                },
-                limit,
-            );
+            let ghost = if self.ghost.is_empty() { "type to search…" } else { &self.ghost };
+            cv.put(fx, r.y, &truncate(ghost, room), Style { fg: l.prompt.fg, bg: field_st.bg, ..l.count }, limit);
         } else {
             let shown: String = self.query[skip..].iter().collect();
-            let st = if self.search {
-                field_st
-            } else {
-                Style {
-                    bg: field_st.bg,
-                    ..l.count
-                }
-            };
+            let st = if self.search { field_st } else { Style { bg: field_st.bg, ..l.count } };
             cv.put(fx, r.y, &truncate(&shown, room), st, limit);
         }
         fx + str_width(&self.query[skip..self.qcur].iter().collect::<String>()) as u16
@@ -406,28 +333,18 @@ impl App {
                 let w = canvas::str_width(it.display()) + 3; // marker + icon
                 let first = r.w as usize;
                 let rest = (r.w as usize).saturating_sub(sign_w).max(1);
-                if w <= first {
-                    1
-                } else {
-                    1 + (w - first).div_ceil(rest)
-                }
+                if w <= first { 1 } else { 1 + (w - first).div_ceil(rest) }
             };
             if self.cursor < self.offset {
                 self.offset = self.cursor;
             }
-            while self.offset < self.cursor
-                && (self.offset..=self.cursor).map(height).sum::<usize>() > rows
-            {
+            while self.offset < self.cursor && (self.offset..=self.cursor).map(height).sum::<usize>() > rows {
                 self.offset += 1;
             }
         }
         self.row_map.clear();
         if len == 0 {
-            let msg = if self.loading {
-                self.opts.loading_text.as_str()
-            } else {
-                self.opts.empty_text.as_str()
-            };
+            let msg = if self.loading { self.opts.loading_text.as_str() } else { self.opts.empty_text.as_str() };
             // where the rows' text starts (after the one-column marker)
             cv.put(r.x + 1, r.y, msg, l.count, r.x + r.w);
             return;
@@ -436,8 +353,7 @@ impl App {
         let hq = self.highlight_query();
         // a live source (grep): the finder does not search, rg does; its
         // pattern still marks the rows
-        let pat = ((self.search || self.is_live()) && !hq.is_empty())
-            .then(|| Pattern::parse(&hq, &crate::match_settings(&self.opts).cfg));
+        let pat = ((self.search || self.is_live()) && !hq.is_empty()).then(|| Pattern::parse(&hq, &crate::match_settings(&self.opts).cfg));
         // --target names the file of a row where the row shows something else (a shell's completion shows `.zshrc` for ~/.zshrc): the icons follow it
         let row_paths: Vec<String> = match self.opts.target.clone() {
             Some(tpl) => (0..rows)
@@ -466,59 +382,16 @@ impl App {
             let stripe = hit % 2;
             // raw mode: an item that does not match is dimmed
             let dim = self.raw_set.as_ref().is_some_and(|set| !set.contains(&idx));
-            let base = if current {
-                l.sel[stripe]
-            } else {
-                l.rows[stripe]
-            };
-            let base = if dim {
-                Style {
-                    fg: l.count.fg,
-                    ..base
-                }
-            } else {
-                base
-            };
-            cv.fill(
-                Rect {
-                    x: r.x,
-                    y,
-                    w: r.w,
-                    h: 1,
-                },
-                base,
-            );
+            let base = if current { l.sel[stripe] } else { l.rows[stripe] };
+            let base = if dim { Style { fg: l.count.fg, ..base } } else { base };
+            cv.fill(Rect { x: r.x, y, w: r.w, h: 1 }, base);
             let mut x = r.x;
             // marker (in jump mode: the row's label)
             if self.jump.is_some() {
-                let label: String = self
-                    .opts
-                    .jump_labels
-                    .chars()
-                    .nth(k)
-                    .map(|c| c.to_string())
-                    .unwrap_or_else(|| " ".into());
-                x = cv.put(
-                    x,
-                    y,
-                    &label,
-                    Style {
-                        bg: base.bg,
-                        ..l.marker
-                    },
-                    limit,
-                );
+                let label: String = self.opts.jump_labels.chars().nth(k).map(|c| c.to_string()).unwrap_or_else(|| " ".into());
+                x = cv.put(x, y, &label, Style { bg: base.bg, ..l.marker }, limit);
             } else if self.selset.contains(&idx) {
-                x = cv.put(
-                    x,
-                    y,
-                    self.opts.marker.as_deref().unwrap_or("➤"),
-                    Style {
-                        bg: base.bg,
-                        ..l.marker
-                    },
-                    limit,
-                );
+                x = cv.put(x, y, self.opts.marker.as_deref().unwrap_or("➤"), Style { bg: base.bg, ..l.marker }, limit);
             } else {
                 x = cv.put(x, y, " ", base, limit);
             }
@@ -549,26 +422,12 @@ impl App {
                 && let Some((ic, accent)) = crate::lvim::icon_for(&self.opts, path_part, p.is_dir())
             {
                 // a Material image where the terminal takes them (none of the user's own icons set)
-                let image = if self.opts.icon_map.is_empty() {
-                    lvim_fuzzy_ui::iconimg::image_id(path_part, p.is_dir())
-                } else {
-                    None
-                };
+                let image = if self.opts.icon_map.is_empty() { lvim_fuzzy_ui::iconimg::image_id(path_part, p.is_dir()) } else { None };
                 if let Some(id) = image {
                     x = cv.put_image_icon(x, y, id, base.bg, limit);
                 } else {
                     let fg = l.theme.color(accent).or(base.fg);
-                    x = cv.put(
-                        x,
-                        y,
-                        ic,
-                        Style {
-                            fg,
-                            bg: base.bg,
-                            ..base
-                        },
-                        limit,
-                    );
+                    x = cv.put(x, y, ic, Style { fg, bg: base.bg, ..base }, limit);
                 }
                 x = cv.put(x, y, " ", base, limit);
             }
@@ -577,10 +436,7 @@ impl App {
                 Some(p) if !dim => self.row_highlights(p, it),
                 _ => Vec::new(),
             };
-            let chars: Vec<char> = disp
-                .chars()
-                .map(|c| if c == '\t' { ' ' } else { c })
-                .collect();
+            let chars: Vec<char> = disp.chars().map(|c| if c == '\t' { ' ' } else { c }).collect();
             let room = limit.saturating_sub(x) as usize;
             let widths: Vec<usize> = chars.iter().map(|c| canvas::char_width(*c)).collect();
             let total: usize = widths.iter().sum();
@@ -589,13 +445,9 @@ impl App {
             let lock = if self.opts.freeze_left > 0 {
                 // --freeze-left N: the first N fields never scroll away
                 let toks = self.opts.delimiter.tokens(disp);
-                toks.get(self.opts.freeze_left.min(toks.len()).saturating_sub(1))
-                    .map(|t| disp[..t.1].chars().count())
-                    .unwrap_or(0)
+                toks.get(self.opts.freeze_left.min(toks.len()).saturating_sub(1)).map(|t| disp[..t.1].chars().count()).unwrap_or(0)
             } else {
-                it.grep
-                    .map(|(_, ts)| disp[..ts as usize].chars().count())
-                    .unwrap_or(0)
+                it.grep.map(|(_, ts)| disp[..ts as usize].chars().count()).unwrap_or(0)
             }
             .min(chars.len());
             let lock_w: usize = widths[..lock].iter().sum();
@@ -607,10 +459,7 @@ impl App {
                 && let Some(&last) = hl.iter().rev().find(|&&p| p >= lock)
             {
                 let avail = room - lock_w;
-                let end_col: usize = widths[lock..=last.min(widths.len() - 1)]
-                    .iter()
-                    .sum::<usize>()
-                    + self.opts.hscroll_off;
+                let end_col: usize = widths[lock..=last.min(widths.len() - 1)].iter().sum::<usize>() + self.opts.hscroll_off;
                 let mut col = 0;
                 while start < chars.len() && end_col.saturating_sub(col) > avail.saturating_sub(1) {
                     col += widths[start];
@@ -630,11 +479,7 @@ impl App {
                         y,
                         clip,
                         // the cut mark in the colour of a match (red), as in lvc
-                        Style {
-                            fg: l.matched.fg,
-                            bg: base.bg,
-                            ..base
-                        },
+                        Style { fg: l.matched.fg, bg: base.bg, ..base },
                         limit,
                     );
                 }
@@ -642,29 +487,14 @@ impl App {
                     // a multi-line item (--read0): the rest on the next line
                     y += 1;
                     self.row_map.push((y, hit));
-                    cv.fill(
-                        Rect {
-                            x: r.x,
-                            y,
-                            w: r.w,
-                            h: 1,
-                        },
-                        base,
-                    );
+                    cv.fill(Rect { x: r.x, y, w: r.w, h: 1 }, base);
                     x = r.x + 2;
                     continue;
                 }
                 if (ci >= lock && ci < start) || ch.is_control() {
                     continue;
                 }
-                let st = if is_hl {
-                    Style {
-                        bg: base.bg,
-                        ..l.matched
-                    }
-                } else {
-                    base
-                };
+                let st = if is_hl { Style { bg: base.bg, ..l.matched } } else { base };
                 if x + widths[ci] as u16 > limit {
                     if !self.opts.wrap || y + 1 >= bottom {
                         break;
@@ -672,33 +502,14 @@ impl App {
                     // continue on the next line, after the wrap sign
                     y += 1;
                     self.row_map.push((y, hit));
-                    cv.fill(
-                        Rect {
-                            x: r.x,
-                            y,
-                            w: r.w,
-                            h: 1,
-                        },
-                        base,
-                    );
-                    x = cv.put(
-                        r.x,
-                        y,
-                        &self.opts.wrap_sign,
-                        Style {
-                            bg: base.bg,
-                            ..l.count
-                        },
-                        limit,
-                    );
+                    cv.fill(Rect { x: r.x, y, w: r.w, h: 1 }, base);
+                    x = cv.put(r.x, y, &self.opts.wrap_sign, Style { bg: base.bg, ..l.count }, limit);
                 }
                 x = cv.put(x, y, ch.encode_utf8(&mut buf), st, limit);
             }
             // text that is cut at the end shows it with an ellipsis (`row-tip` shows all of it)
             if !self.opts.wrap && !disp.contains('\n') {
-                let shown = lock_w
-                    + usize::from(start > lock)
-                    + widths[start.min(widths.len())..].iter().sum::<usize>();
+                let shown = lock_w + usize::from(start > lock) + widths[start.min(widths.len())..].iter().sum::<usize>();
                 if hit == self.cursor {
                     self.cursor_cut = shown > room;
                 }
@@ -709,19 +520,12 @@ impl App {
             y += 1;
         }
         // the scrollbar: a thumb in the column right of the list (the blank ring), whenever there is more than shows
-        if len > rows
-            && rows > 0
-            && self.opts.scrollbar.as_deref() != Some("")
-            && !self.hidden("scrollbar-left")
-        {
+        if len > rows && rows > 0 && self.opts.scrollbar.as_deref() != Some("") && !self.hidden("scrollbar-left") {
             let bar = ((rows * rows) / len).max(1);
             let max_off = len - rows;
             let pos = self.offset.min(max_off) * (rows - bar) / max_off;
             let ch = if self.opts.unicode { "┃" } else { "|" };
-            let st = Style {
-                bg: l.panel.bg,
-                ..l.scrollbar
-            };
+            let st = Style { bg: l.panel.bg, ..l.scrollbar };
             let x = r.x + r.w;
             for k in 0..bar {
                 cv.put(x, r.y + (pos + k) as u16, ch, st, x + 1);
@@ -756,7 +560,13 @@ impl App {
         let above = row_y.saturating_sub(r.y);
         let below = (r.y + r.h).saturating_sub(row_y + 1);
         let want = lines.len() as u16;
-        let up = if above >= want { true } else if below >= want { false } else { above >= below };
+        let up = if above >= want {
+            true
+        } else if below >= want {
+            false
+        } else {
+            above >= below
+        };
         lines.truncate(if up { above } else { below }.max(1) as usize);
         let bh = lines.len() as u16;
         let y0 = if up { row_y - bh } else { row_y + 1 };
@@ -773,20 +583,10 @@ impl App {
         if self.hits.is_empty() {
             return;
         }
-        cv.fill(
-            Rect {
-                x: r.x,
-                y: r.y,
-                w: r.w,
-                h: 1,
-            },
-            l.file_bar,
-        );
+        cv.fill(Rect { x: r.x, y: r.y, w: r.w, h: 1 }, l.file_bar);
         let limit = r.x + r.w;
         let target = match self.pv.active {
-            Some(pview::Provider::File | pview::Provider::User(_)) => {
-                self.pv.file_target.as_ref().map(|t| t.0.clone())
-            }
+            Some(pview::Provider::File | pview::Provider::User(_)) => self.pv.file_target.as_ref().map(|t| t.0.clone()),
             Some(pview::Provider::Nvim) => Some(self.pv.label.clone()).filter(|s| !s.is_empty()),
             Some(pview::Provider::Plugin) => self.pv.list_target.as_ref().map(|p| p.to_string_lossy().into_owned()),
             _ => None,
@@ -795,30 +595,17 @@ impl App {
         // file; with no matches the bar stays empty (no stale name)
         let target = target.or_else(|| {
             let label = &self.pv.label;
-            (!self.hits.is_empty() && !label.is_empty() && std::path::Path::new(label).exists())
-                .then(|| label.clone())
+            (!self.hits.is_empty() && !label.is_empty() && std::path::Path::new(label).exists()).then(|| label.clone())
         });
         let Some(path) = target else {
             if !self.hits.is_empty() && !self.pv.label.is_empty() {
-                cv.put(
-                    r.x,
-                    r.y,
-                    &format!(" {} ", self.pv.label),
-                    l.file_name,
-                    limit,
-                );
+                cv.put(r.x, r.y, &format!(" {} ", self.pv.label), l.file_name, limit);
             }
             return;
         };
         let p = std::path::Path::new(&path);
-        let name = p
-            .file_name()
-            .map(|s| s.to_string_lossy().into_owned())
-            .unwrap_or(path.clone());
-        let dir = p
-            .parent()
-            .map(|d| d.to_string_lossy().into_owned())
-            .unwrap_or_default();
+        let name = p.file_name().map(|s| s.to_string_lossy().into_owned()).unwrap_or(path.clone());
+        let dir = p.parent().map(|d| d.to_string_lossy().into_owned()).unwrap_or_default();
         let (ic, accent) = crate::lvim::icon_for(&self.opts, &path, p.is_dir()).unwrap_or(("", ""));
         let icon_st = Style {
             fg: l.theme.color(accent).or(l.file_icon.fg),
@@ -826,11 +613,7 @@ impl App {
             bg: l.file_name.bg.or(l.file_icon.bg),
             ..l.file_icon
         };
-        let image = if ic.is_empty() || !self.opts.icon_map.is_empty() {
-            None
-        } else {
-            lvim_fuzzy_ui::iconimg::image_id(&path, p.is_dir())
-        };
+        let image = if ic.is_empty() || !self.opts.icon_map.is_empty() { None } else { lvim_fuzzy_ui::iconimg::image_id(&path, p.is_dir()) };
         let mut x = match image {
             Some(id) => {
                 let x = cv.put(r.x, r.y, " ", l.file_name, limit);
@@ -852,15 +635,7 @@ impl App {
             term.grow_to(term.max_height)?;
         }
         // --margin: the finder is drawn into the inner frame, then placed
-        let frame = super::view::inset(
-            Rect {
-                x: 0,
-                y: 0,
-                w: term.width,
-                h: term.height,
-            },
-            &self.opts.margin,
-        );
+        let frame = super::view::inset(Rect { x: 0, y: 0, w: term.width, h: term.height }, &self.opts.margin);
         let (w, h) = (frame.w, frame.h);
         self.term_w = w;
         self.term_h = h;
@@ -891,12 +666,7 @@ impl App {
             // panels: between the title and the bar, inset by the blank content ring
             let top = row;
             let bottom = if !bar_top && show_footer { h.saturating_sub(fh) } else { h };
-            let mut area = Rect {
-                x: 0,
-                y: top,
-                w,
-                h: bottom.saturating_sub(top),
-            };
+            let mut area = Rect { x: 0, y: top, w, h: bottom.saturating_sub(top) };
             let preview = self.layout_preview(&mut area);
             // separator between the list and the preview
             if let Some(pr) = preview
@@ -905,28 +675,14 @@ impl App {
                 let spec = self.pv.spec.resolve(w, h).clone();
                 match spec.pos {
                     Pos::Right | Pos::Left => {
-                        let x = if spec.pos == Pos::Right {
-                            pr.x
-                        } else {
-                            pr.x + pr.w - 1
-                        };
+                        let x = if spec.pos == Pos::Right { pr.x } else { pr.x + pr.w - 1 };
                         for y in area.y..area.y + area.h {
                             cv.put(x, y, "│", l.border, x + 1);
                         }
                     }
                     Pos::Up | Pos::Down => {
-                        let y = if spec.pos == Pos::Down {
-                            pr.y
-                        } else {
-                            pr.y + pr.h - 1
-                        };
-                        cv.put(
-                            area.x,
-                            y,
-                            &"─".repeat(area.w as usize),
-                            l.border,
-                            area.x + area.w,
-                        );
+                        let y = if spec.pos == Pos::Down { pr.y } else { pr.y + pr.h - 1 };
+                        cv.put(area.x, y, &"─".repeat(area.w as usize), l.border, area.x + area.w);
                     }
                 }
             }
@@ -934,30 +690,10 @@ impl App {
                 let spec = self.pv.spec.resolve(w, h).clone();
                 // the preview panel without its separator cell, inset by the ring
                 let inner = match spec.pos {
-                    Pos::Right => Rect {
-                        x: pr.x + 2,
-                        y: pr.y + 1,
-                        w: pr.w.saturating_sub(3),
-                        h: pr.h.saturating_sub(2),
-                    },
-                    Pos::Left => Rect {
-                        x: pr.x + 1,
-                        y: pr.y + 1,
-                        w: pr.w.saturating_sub(3),
-                        h: pr.h.saturating_sub(2),
-                    },
-                    Pos::Down => Rect {
-                        x: pr.x + 1,
-                        y: pr.y + 2,
-                        w: pr.w.saturating_sub(2),
-                        h: pr.h.saturating_sub(3),
-                    },
-                    Pos::Up => Rect {
-                        x: pr.x + 1,
-                        y: pr.y + 1,
-                        w: pr.w.saturating_sub(2),
-                        h: pr.h.saturating_sub(3),
-                    },
+                    Pos::Right => Rect { x: pr.x + 2, y: pr.y + 1, w: pr.w.saturating_sub(3), h: pr.h.saturating_sub(2) },
+                    Pos::Left => Rect { x: pr.x + 1, y: pr.y + 1, w: pr.w.saturating_sub(3), h: pr.h.saturating_sub(2) },
+                    Pos::Down => Rect { x: pr.x + 1, y: pr.y + 2, w: pr.w.saturating_sub(2), h: pr.h.saturating_sub(3) },
+                    Pos::Up => Rect { x: pr.x + 1, y: pr.y + 1, w: pr.w.saturating_sub(2), h: pr.h.saturating_sub(3) },
                 };
                 // (the minimal look has no blank ring: the preview takes the rows of the finder)
                 let inner = if self.opts.minimal {
@@ -975,12 +711,7 @@ impl App {
                         self.draw_winbar(&mut cv, &l, inner);
                     }
                     let skip = titled as u16;
-                    let body = Rect {
-                        x: inner.x,
-                        y: inner.y + skip,
-                        w: inner.w,
-                        h: inner.h - skip,
-                    };
+                    let body = Rect { x: inner.x, y: inner.y + skip, w: inner.w, h: inner.h - skip };
                     self.draw_preview(&mut cv, body, Some(&l));
                     if self.pv.focus && self.nvim_mode() {
                         cursor_pos = self.nvim_cursor;
@@ -989,12 +720,7 @@ impl App {
             }
             // (the minimal look has no blank ring above and below: the prompt is the first row, the last item the last)
             let ring = if self.opts.minimal { 0 } else { 1 };
-            let list = Rect {
-                x: area.x + 1,
-                y: area.y + ring,
-                w: area.w.saturating_sub(2),
-                h: area.h.saturating_sub(2 * ring),
-            };
+            let list = Rect { x: area.x + 1, y: area.y + ring, w: area.w.saturating_sub(2), h: area.h.saturating_sub(2 * ring) };
             if list.h >= 1 && list.w >= 4 {
                 let cx = self.draw_lvim_prompt(&mut cv, &l, Rect { h: 1, ..list });
                 if !(self.pv.focus && self.nvim_mode()) {
@@ -1003,36 +729,15 @@ impl App {
                 // header lines (--header / --header-lines) under the prompt
                 let mut top = list.y + 1;
                 if !self.header_hidden {
-                    let headers: Vec<String> = self
-                        .header_items
-                        .iter()
-                        .chain(self.header.iter())
-                        .cloned()
-                        .collect();
+                    let headers: Vec<String> = self.header_items.iter().chain(self.header.iter()).cloned().collect();
                     let room = list.h.saturating_sub(2) as usize;
                     for line in headers.iter().take(room) {
-                        let text: String = line
-                            .chars()
-                            .map(|c| if c == '\t' { ' ' } else { c })
-                            .collect();
-                        cv.put(
-                            list.x + 2,
-                            top,
-                            &text,
-                            Style {
-                                attrs: l.title.attrs,
-                                ..l.count
-                            },
-                            list.x + list.w,
-                        );
+                        let text: String = line.chars().map(|c| if c == '\t' { ' ' } else { c }).collect();
+                        cv.put(list.x + 2, top, &text, Style { attrs: l.title.attrs, ..l.count }, list.x + list.w);
                         top += 1;
                     }
                 }
-                let rows = Rect {
-                    y: top,
-                    h: (list.y + list.h).saturating_sub(top),
-                    ..list
-                };
+                let rows = Rect { y: top, h: (list.y + list.h).saturating_sub(top), ..list };
                 self.draw_lvim_rows(&mut cv, &l, rows);
                 if self.tip {
                     self.draw_row_tip(&mut cv, &l, rows);
@@ -1042,14 +747,7 @@ impl App {
                 self.draw_footer(&mut cv, &l, y, w);
             }
             let full = Rect { x: 0, y: 0, w, h };
-            self.draw_toast(
-                &mut cv,
-                Rect {
-                    y: top,
-                    h: area.h,
-                    ..full
-                },
-            );
+            self.draw_toast(&mut cv, Rect { y: top, h: area.h, ..full });
             if self.help.is_some() {
                 self.draw_help(&mut cv, full);
                 cursor_pos = None;
@@ -1081,10 +779,7 @@ impl App {
                 b.x1 += fx;
                 b.y += fy;
             }
-            for r in [&mut self.pv.rect, &mut self.pv.inner]
-                .into_iter()
-                .flatten()
-            {
+            for r in [&mut self.pv.rect, &mut self.pv.inner].into_iter().flatten() {
                 r.x += fx;
                 r.y += fy;
             }
@@ -1095,25 +790,10 @@ impl App {
     }
 
     pub(super) fn click_footer(&mut self, col: u16, row: u16) -> Option<Vec<Action>> {
-        self.buttons
-            .iter()
-            .find(|b| b.y == row && col >= b.x0 && col < b.x1)
-            .map(|b| b.actions.clone())
+        self.buttons.iter().find(|b| b.y == row && col >= b.x0 && col < b.x1).map(|b| b.actions.clone())
     }
 }
 
 fn is_event(k: &str) -> bool {
-    matches!(
-        k,
-        "start"
-            | "load"
-            | "change"
-            | "focus"
-            | "result"
-            | "resize"
-            | "one"
-            | "zero"
-            | "multi"
-            | "backward-eof"
-    )
+    matches!(k, "start" | "load" | "change" | "focus" | "result" | "resize" | "one" | "zero" | "multi" | "backward-eof")
 }

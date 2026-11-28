@@ -46,9 +46,7 @@ impl Provider {
             "command" | "cmd" => Ok(Provider::Command),
             o => match crate::previewers().iter().position(|p| p.name == o) {
                 Some(i) => Ok(Provider::User(i)),
-                None => Err(format!(
-                    "unknown preview provider: {o} (plugin, nvim, file, command, or a [previewers.<name>] from the config)"
-                )),
+                None => Err(format!("unknown preview provider: {o} (plugin, nvim, file, command, or a [previewers.<name>] from the config)")),
             },
         }
     }
@@ -80,13 +78,7 @@ impl App {
             }
             Err(e) => {
                 self.pv.nvim_failed = true;
-                self.toast(
-                    format!(
-                        "cannot start Neovim ({}): {e}; using the normal preview",
-                        self.opts.nvim
-                    ),
-                    true,
-                );
+                self.toast(format!("cannot start Neovim ({}): {e}; using the normal preview", self.opts.nvim), true);
                 false
             }
         }
@@ -106,11 +98,7 @@ impl App {
         let raw_tpl = raw_placeholders(template);
         let t = self.expand_for(idx, &raw_tpl);
         let (path, line, col) = crate::nvim::parse_target(&t);
-        let path = if path.is_empty() {
-            path
-        } else {
-            expand_home(&path)
-        };
+        let path = if path.is_empty() { path } else { expand_home(&path) };
         (path, line, col)
     }
 
@@ -120,10 +108,7 @@ impl App {
         let (path, line, col) = self.target(&tpl);
         let text = {
             let items = self.engine.items.read().unwrap();
-            items
-                .get(idx as usize)
-                .map(|it| it.raw().to_string())
-                .unwrap_or_default()
+            items.get(idx as usize).map(|it| it.raw().to_string()).unwrap_or_default()
         };
         let query = self.highlight_query();
         if let Some(n) = &self.pv.nvim {
@@ -136,11 +121,7 @@ impl App {
             }
             self.pv.file_target = Some((path.clone(), line, col));
         }
-        self.pv.label = if std::path::Path::new(&path).exists() {
-            path.clone()
-        } else {
-            String::new()
-        };
+        self.pv.label = if std::path::Path::new(&path).exists() { path.clone() } else { String::new() };
     }
 
     /// The query's literal terms (extended-search markers stripped), lower-cased.
@@ -148,10 +129,7 @@ impl App {
         self.highlight_query()
             .split(' ')
             .filter(|t| !t.is_empty() && !t.starts_with('!') && *t != "|")
-            .map(|t| {
-                t.trim_start_matches(['\'', '^'])
-                    .trim_end_matches(['$', '\''])
-            })
+            .map(|t| t.trim_start_matches(['\'', '^']).trim_end_matches(['$', '\'']))
             .filter(|t| !t.is_empty())
             .map(|t| t.to_lowercase().chars().collect())
             .collect()
@@ -163,29 +141,11 @@ impl App {
             return;
         };
         let (text_st, nr_st, cur_st, hl_st, focus_st, info_st) = match &self.look {
-            Some(l) => (
-                l.panel,
-                l.line_nr,
-                l.cursor_line,
-                l.preview_match,
-                l.preview_focus,
-                l.count,
-            ),
+            Some(l) => (l.panel, l.line_nr, l.cursor_line, l.preview_match, l.preview_focus, l.count),
             None => {
                 let t = &self.theme;
-                let base = Style {
-                    fg: t.get(Slot::PreviewFg).fg,
-                    bg: t.get(Slot::PreviewBg).bg,
-                    ..Style::default()
-                };
-                (
-                    base,
-                    t.get(Slot::Info),
-                    t.get(Slot::CurBg),
-                    t.get(Slot::Hl),
-                    t.get(Slot::CurHl),
-                    t.get(Slot::Info),
-                )
+                let base = Style { fg: t.get(Slot::PreviewFg).fg, bg: t.get(Slot::PreviewBg).bg, ..Style::default() };
+                (base, t.get(Slot::Info), t.get(Slot::CurBg), t.get(Slot::Hl), t.get(Slot::CurHl), t.get(Slot::Info))
             }
         };
         let Some(view) = self.pv.loader.view(&path) else {
@@ -202,19 +162,11 @@ impl App {
         let max_off = total.saturating_sub(h);
         if self.pv.offset == usize::MAX {
             // centre the target line
-            self.pv.offset = if line > 0 {
-                (line - 1).saturating_sub(h / 2).min(max_off)
-            } else {
-                0
-            };
+            self.pv.offset = if line > 0 { (line - 1).saturating_sub(h / 2).min(max_off) } else { 0 };
         }
         let off = self.pv.offset.min(max_off);
         // the lvim look has no number column, as the Neovim that takes this preview over has none (the first paint is then the last)
-        let nr_w = if view.is_dir || self.look.is_some() {
-            0
-        } else {
-            total.max(1).to_string().len() as u16 + 1
-        };
+        let nr_w = if view.is_dir || self.look.is_some() { 0 } else { total.max(1).to_string().len() as u16 + 1 };
         let terms = self.query_terms();
         let tab = self.opts.tabstop;
         let mut buf = [0u8; 4];
@@ -243,28 +195,17 @@ impl App {
             let mut x = inner.x;
             if nr_w > 0 {
                 let n = format!("{:>w$} ", lnum, w = nr_w as usize - 1);
-                let st = if is_target {
-                    Style {
-                        bg: cur_st.bg,
-                        ..nr_st
-                    }
-                } else {
-                    nr_st
-                };
+                let st = if is_target { Style { bg: cur_st.bg, ..nr_st } } else { nr_st };
                 x = cv.put(x, y, &n, st, inner.x + inner.w);
             }
             // match spans (char indices) of every query term on this line
             let chars: Vec<char> = l.chars().collect();
-            let line_spans: &[crate::syntax::Span] =
-                view.spans.get(off + i).map(Vec::as_slice).unwrap_or(&[]);
+            let line_spans: &[crate::syntax::Span] = view.spans.get(off + i).map(Vec::as_slice).unwrap_or(&[]);
             let tok_at = |ci: usize| -> Option<crate::syntax::Tok> {
                 let c = ci as u32;
                 line_spans.iter().find(|s| s.0 <= c && c < s.1).map(|s| s.2)
             };
-            let lower: Vec<char> = chars
-                .iter()
-                .map(|c| c.to_lowercase().next().unwrap_or(*c))
-                .collect();
+            let lower: Vec<char> = chars.iter().map(|c| c.to_lowercase().next().unwrap_or(*c)).collect();
             let mut mark = vec![0u8; chars.len()];
             for t in &terms {
                 if t.len() > lower.len() {
@@ -281,14 +222,7 @@ impl App {
             }
             let mut colx = 0usize;
             for (ci, ch) in chars.iter().enumerate() {
-                let mut base = if is_target {
-                    Style {
-                        bg: cur_st.bg,
-                        ..text_st
-                    }
-                } else {
-                    text_st
-                };
+                let mut base = if is_target { Style { bg: cur_st.bg, ..text_st } } else { text_st };
                 if let Some(t) = tok_at(ci)
                     && let Some(c) = accent_color(t)
                 {
@@ -303,10 +237,7 @@ impl App {
                 }
                 let st = match mark[ci] {
                     2 => focus_st,
-                    1 => Style {
-                        bg: hl_st.bg.or(base.bg),
-                        ..hl_st
-                    },
+                    1 => Style { bg: hl_st.bg.or(base.bg), ..hl_st },
                     _ => base,
                 };
                 if *ch == '\t' {
@@ -328,13 +259,7 @@ impl App {
         if view.truncated && h > 0 {
             let note = " (truncated) ";
             let w = str_width(note) as u16;
-            cv.put(
-                (inner.x + inner.w).saturating_sub(w),
-                inner.y + inner.h - 1,
-                note,
-                info_st,
-                inner.x + inner.w,
-            );
+            cv.put((inner.x + inner.w).saturating_sub(w), inner.y + inner.h - 1, note, info_st, inner.x + inner.w);
         }
     }
 
@@ -372,13 +297,7 @@ impl App {
                 return;
             }
             let msg = format!("{} starting Neovim…", SPINNER[self.spinner]);
-            cv.put(
-                inner.x + 1,
-                inner.y,
-                &msg,
-                self.theme.get(Slot::Info),
-                inner.x + inner.w,
-            );
+            cv.put(inner.x + 1, inner.y, &msg, self.theme.get(Slot::Info), inner.x + inner.w);
             return;
         }
         let (gw, gh) = (g.w.min(inner.w as usize), g.h.min(inner.h as usize));
@@ -391,13 +310,7 @@ impl App {
                 }
                 let st = g.style(cell.hl);
                 let x = inner.x + c as u16;
-                cv.fill(
-                    Rect { x, y, w: 1, h: 1 },
-                    Style {
-                        bg: st.bg,
-                        ..Style::default()
-                    },
-                );
+                cv.fill(Rect { x, y, w: 1, h: 1 }, Style { bg: st.bg, ..Style::default() });
                 cv.put(x, y, cell.as_str(), st, inner.x + inner.w);
             }
         }
@@ -427,13 +340,7 @@ impl App {
 
     pub(super) fn nvim_wheel(&mut self, up: bool, row: u16, col: u16) {
         if let (Some(n), Some(r)) = (&self.pv.nvim, self.pv.inner) {
-            n.mouse(
-                "wheel",
-                if up { "up" } else { "down" },
-                "",
-                row.saturating_sub(r.y) as usize,
-                col.saturating_sub(r.x) as usize,
-            );
+            n.mouse("wheel", if up { "up" } else { "down" }, "", row.saturating_sub(r.y) as usize, col.saturating_sub(r.x) as usize);
         }
     }
 
@@ -475,43 +382,23 @@ impl App {
         let r = match spec.pos {
             Pos::Right => {
                 area.w -= size;
-                Rect {
-                    x: area.x + area.w,
-                    y: area.y,
-                    w: size,
-                    h: area.h,
-                }
+                Rect { x: area.x + area.w, y: area.y, w: size, h: area.h }
             }
             Pos::Left => {
-                let r = Rect {
-                    x: area.x,
-                    y: area.y,
-                    w: size,
-                    h: area.h,
-                };
+                let r = Rect { x: area.x, y: area.y, w: size, h: area.h };
                 area.x += size;
                 area.w -= size;
                 r
             }
             Pos::Up => {
-                let r = Rect {
-                    x: area.x,
-                    y: area.y,
-                    w: area.w,
-                    h: size,
-                };
+                let r = Rect { x: area.x, y: area.y, w: area.w, h: size };
                 area.y += size;
                 area.h -= size;
                 r
             }
             Pos::Down => {
                 area.h -= size;
-                Rect {
-                    x: area.x,
-                    y: area.y + area.h,
-                    w: area.w,
-                    h: size,
-                }
+                Rect { x: area.x, y: area.y + area.h, w: area.w, h: size }
             }
         };
         self.pv.rect = Some(r);
@@ -533,12 +420,7 @@ impl App {
         // the typed query (the command placeholders) AND the one the matches belong to (what the
         // preview marks): the second lags the first while results come in, and keyed on the typed one
         // alone the preview kept the marks of the previous keystroke ("lvim" typed, "lvi" marked)
-        let key = (
-            self.current_index(),
-            text,
-            format!("{}\u{1}{}", self.query_string(), self.highlight_query()),
-            self.selected.len(),
-        );
+        let key = (self.current_index(), text, format!("{}\u{1}{}", self.query_string(), self.highlight_query()), self.selected.len());
         if !self.pv.force && self.pv.key.as_ref() == Some(&key) {
             return;
         }
@@ -682,10 +564,7 @@ impl App {
                 self.pv.plug_wait = None;
             }
             let skip = r.extra["skip"].as_u64().unwrap_or(0) as u32;
-            let answer = r
-                .answer
-                .and_then(|text| lvim_fuzzy_ui::provided::parse(&text))
-                .unwrap_or(lvim_fuzzy_ui::provided::Answer::Pass);
+            let answer = r.answer.and_then(|text| lvim_fuzzy_ui::provided::parse(&text)).unwrap_or(lvim_fuzzy_ui::provided::Answer::Pass);
             if self.pv.plug_answers.len() > 256 {
                 self.pv.plug_answers.clear();
             }
@@ -745,11 +624,7 @@ impl App {
             }
             None => 0,
         };
-        self.pv
-            .runner
-            .as_ref()
-            .unwrap()
-            .run(self.pv.version, cmd, env);
+        self.pv.runner.as_ref().unwrap().run(self.pv.version, cmd, env);
     }
 
     /// `look`: the lvim look while it is out of `self` (the lvim view takes it for the frame).
@@ -759,30 +634,14 @@ impl App {
         let th = &self.theme;
         let pfg = th.get(Slot::PreviewFg);
         let pbg = th.get(Slot::PreviewBg);
-        let base = Style {
-            fg: pfg.fg,
-            bg: pbg.bg,
-            ..Style::default()
-        };
+        let base = Style { fg: pfg.fg, bg: pbg.bg, ..Style::default() };
         cv.fill(r, base);
         let sides = super::border_sides(spec.border);
         if spec.border != BorderStyle::None {
             // a focused Neovim preview gets the pointer colour on its border
-            let slot = if self.pv.focus && self.nvim_mode() {
-                Slot::Pointer
-            } else {
-                Slot::PreviewBorder
-            };
-            let bst = Style {
-                bg: pbg.bg,
-                ..th.get(slot)
-            };
-            cv.border(
-                r,
-                &super::border_chars(spec.border, self.opts.unicode),
-                sides,
-                bst,
-            );
+            let slot = if self.pv.focus && self.nvim_mode() { Slot::Pointer } else { Slot::PreviewBorder };
+            let bst = Style { bg: pbg.bg, ..th.get(slot) };
+            cv.border(r, &super::border_chars(spec.border, self.opts.unicode), sides, bst);
         }
         let [t, rt, b, l] = sides;
         let mut inner = Rect {
@@ -798,12 +657,7 @@ impl App {
         }
         // a text preview (the file, or the Neovim that paints it) has the blue bar of the lines shown above it, as in lvc
         let mut bar: Option<Rect> = None;
-        if look.is_some()
-            && !l
-            && self.pv.active != Some(Provider::Plugin)
-            && (self.nvim_mode() || self.pv.active == Some(Provider::File))
-            && inner.h > 1
-        {
+        if look.is_some() && !l && self.pv.active != Some(Provider::Plugin) && (self.nvim_mode() || self.pv.active == Some(Provider::File)) && inner.h > 1 {
             // from the text's column less one: the bar's own leading space is the indent the text has
             bar = Some(Rect { x: inner.x - 1, y: inner.y, w: inner.w + 1, h: 1 });
             inner.y += 1;
@@ -887,18 +741,8 @@ impl App {
             if self.current_index().is_none() || !decided {
                 return;
             }
-            let st = self
-                .look
-                .as_ref()
-                .map(|l| l.count)
-                .unwrap_or_else(|| self.theme.get(Slot::Info));
-            cv.put(
-                inner.x + 1,
-                inner.y,
-                "Nothing to preview",
-                st,
-                inner.x + inner.w,
-            );
+            let st = self.look.as_ref().map(|l| l.count).unwrap_or_else(|| self.theme.get(Slot::Info));
+            cv.put(inner.x + 1, inner.y, "Nothing to preview", st, inner.x + inner.w);
             return;
         }
         let out = self.pv.runner.as_ref().unwrap().output.clone();
@@ -916,11 +760,7 @@ impl App {
             let mut col = 0usize;
             for (bi, ch) in text.char_indices() {
                 let st = crate::ansi::style_at(&runs, bi);
-                let st = Style {
-                    fg: st.fg.or(base.fg),
-                    bg: st.bg.or(base.bg),
-                    ..st
-                };
+                let st = Style { fg: st.fg.or(base.fg), bg: st.bg.or(base.bg), ..st };
                 let chs: Vec<char> = if ch == '\t' {
                     vec![' '; self.opts.tabstop - col % self.opts.tabstop]
                 } else if ch.is_control() {
@@ -938,13 +778,7 @@ impl App {
                         col = 0;
                         // --preview-wrap-sign starts the continuation line
                         for sc in self.opts.preview_wrap_sign.chars() {
-                            row.push((
-                                sc,
-                                Style {
-                                    fg: th.get(Slot::Info).fg,
-                                    ..base
-                                },
-                            ));
+                            row.push((sc, Style { fg: th.get(Slot::Info).fg, ..base }));
                             col += canvas::char_width(sc);
                         }
                     }
@@ -970,13 +804,7 @@ impl App {
         let draw_row = |cv: &mut Canvas, y: u16, row: &Vec<(char, Style)>| {
             let mut x = inner.x;
             for (c, st) in row {
-                x = cv.put(
-                    x,
-                    y,
-                    c.encode_utf8(&mut buf.clone()),
-                    *st,
-                    inner.x + inner.w,
-                );
+                x = cv.put(x, y, c.encode_utf8(&mut buf.clone()), *st, inner.x + inner.w);
             }
         };
         for (i, row) in rows.iter().take(hdr).enumerate() {
@@ -988,11 +816,7 @@ impl App {
         let _ = &mut buf;
         // info: position / total in the top-right corner of the border
         if spec.info && (body_total > body_h || loading) {
-            let spin = if loading {
-                format!("{} ", SPINNER[self.spinner])
-            } else {
-                String::new()
-            };
+            let spin = if loading { format!("{} ", SPINNER[self.spinner]) } else { String::new() };
             // the rows in view and how many there are: 3-12/12 at the end (the first row alone read as "3 of 12" with the last one on screen)
             let last = (off + body_h).min(body_total.max(1));
             let info = format!(" {spin}{}-{}/{} ", off + 1, last, body_total.max(1));
@@ -1001,31 +825,13 @@ impl App {
             let x = (r.x + r.w).saturating_sub(iw + if rt { 2 } else { 0 });
             // in the green of the counter of the title bar (the theme's), else the info colour
             let fg = look.and_then(|l| l.counter.fg).or(th.get(Slot::Info).fg);
-            cv.put(
-                x,
-                y,
-                &info,
-                Style {
-                    fg,
-                    bg: pbg.bg,
-                    ..th.get(Slot::Info)
-                },
-                r.x + r.w,
-            );
+            cv.put(x, y, &info, Style { fg, bg: pbg.bg, ..th.get(Slot::Info) }, r.x + r.w);
         }
         // scrollbar
-        if body_total > body_h
-            && body_h > 0
-            && self.opts.scrollbar.as_deref() != Some("")
-            && !self.hidden("scrollbar-right")
-        {
+        if body_total > body_h && body_h > 0 && self.opts.scrollbar.as_deref() != Some("") && !self.hidden("scrollbar-right") {
             let bar = ((body_h * body_h) / body_total).max(1);
             let pos = (off * (body_h - bar)).checked_div(max_off).unwrap_or(0);
-            let x = if rt && self.pv.bar_panel_bg.is_none() {
-                r.x + r.w - 1
-            } else {
-                self.preview_bar_x(inner)
-            };
+            let x = if rt && self.pv.bar_panel_bg.is_none() { r.x + r.w - 1 } else { self.preview_bar_x(inner) };
             let st = self.preview_bar_style();
             let ch = if self.opts.unicode { "┃" } else { "|" };
             for k in 0..bar {
@@ -1038,10 +844,7 @@ impl App {
     /// the preview's.
     fn preview_bar_style(&self) -> Style {
         let bg = self.pv.bar_panel_bg.unwrap_or(self.theme.get(Slot::PreviewBg).bg);
-        Style {
-            bg,
-            ..self.theme.get(Slot::PreviewScrollbar)
-        }
+        Style { bg, ..self.theme.get(Slot::PreviewScrollbar) }
     }
 
     /// The column of the preview's scrollbar: in the lvim look the blank one just outside the content (as the list's is, outside its rows), so both
@@ -1053,12 +856,7 @@ impl App {
     /// The thumb at the right edge of the preview, whenever the content is longer than the pane (every provider but Neovim, which draws its own).
     fn draw_preview_scrollbar(&self, cv: &mut Canvas, inner: Rect, total: usize, offset: usize) {
         let body_h = inner.h as usize;
-        if self.opts.scrollbar.as_deref() == Some("")
-            || self.hidden("scrollbar-right")
-            || body_h == 0
-            || total <= body_h
-            || inner.w < 2
-        {
+        if self.opts.scrollbar.as_deref() == Some("") || self.hidden("scrollbar-right") || body_h == 0 || total <= body_h || inner.w < 2 {
             return;
         }
         let max_off = total - body_h;
@@ -1082,10 +880,7 @@ impl App {
         {
             return self.pv.loader.view(path).map_or(0, |v| v.lines.len());
         }
-        self.pv
-            .runner
-            .as_ref()
-            .map_or(0, |r| r.output.lock().unwrap().lines.len())
+        self.pv.runner.as_ref().map_or(0, |r| r.output.lock().unwrap().lines.len())
     }
 
     /// Preview actions; returns false when `name` is not a preview action.
@@ -1134,8 +929,7 @@ impl App {
         }
         if name == "rotate-preview" || name == "rotate-preview-back" {
             // right → left → up → hidden → right, as the Neovim picker (lvim-ui) turns it; back is the other way
-            let (pos, visible) =
-                rotate_side(self.pv.spec.pos, self.pv.visible, if name == "rotate-preview" { 1 } else { -1 });
+            let (pos, visible) = rotate_side(self.pv.spec.pos, self.pv.visible, if name == "rotate-preview" { 1 } else { -1 });
             self.pv.spec.pos = pos;
             self.pv.spec.alt = None;
             self.pv.visible = visible;
@@ -1162,13 +956,9 @@ impl App {
             "preview-up" => self.pv.offset = self.pv.offset.saturating_sub(1),
             "preview-down" => self.pv.offset = (self.pv.offset + 1).min(total.saturating_sub(1)),
             "preview-page-up" => self.pv.offset = self.pv.offset.saturating_sub(page),
-            "preview-page-down" => {
-                self.pv.offset = (self.pv.offset + page).min(total.saturating_sub(page))
-            }
+            "preview-page-down" => self.pv.offset = (self.pv.offset + page).min(total.saturating_sub(page)),
             "preview-half-page-up" => self.pv.offset = self.pv.offset.saturating_sub(page / 2),
-            "preview-half-page-down" => {
-                self.pv.offset = (self.pv.offset + page / 2).min(total.saturating_sub(page))
-            }
+            "preview-half-page-down" => self.pv.offset = (self.pv.offset + page / 2).min(total.saturating_sub(page)),
             "preview-top" => self.pv.offset = 0,
             "preview-bottom" => self.pv.offset = total.saturating_sub(page),
             "toggle-preview-wrap" | "toggle-preview-wrap-word" => {
@@ -1200,19 +990,11 @@ impl App {
                 } else {
                     self.pv.cycle_idx = (self.pv.cycle_idx + 1) % self.pv.cycle.len().max(1);
                 }
-                let mut spec = Spec {
-                    border: crate::options::BorderStyle::None,
-                    ..Spec::default()
-                };
+                let mut spec = Spec { border: crate::options::BorderStyle::None, ..Spec::default() };
                 for w in &self.opts.preview_window {
                     let _ = spec.apply(w.split('|').next().unwrap_or(""));
                 }
-                let chosen = self
-                    .pv
-                    .cycle
-                    .get(self.pv.cycle_idx)
-                    .cloned()
-                    .unwrap_or_default();
+                let chosen = self.pv.cycle.get(self.pv.cycle_idx).cloned().unwrap_or_default();
                 match spec.apply(&chosen) {
                     Ok(()) => {
                         self.pv.visible = !spec.hidden;
@@ -1265,9 +1047,7 @@ fn raw_placeholders(t: &str) -> String {
 
 fn expand_home(p: &str) -> String {
     match p.strip_prefix("~/") {
-        Some(rest) => std::env::var("HOME")
-            .map(|h| format!("{h}/{rest}"))
-            .unwrap_or_else(|_| p.to_string()),
+        Some(rest) => std::env::var("HOME").map(|h| format!("{h}/{rest}")).unwrap_or_else(|_| p.to_string()),
         None => p.to_string(),
     }
 }

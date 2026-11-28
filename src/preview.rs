@@ -63,27 +63,14 @@ impl Spec {
             Some(p) => (&s[..p], Some(&s[p..])),
             None => (s, None),
         };
-        for tok in main
-            .split([',', ':'])
-            .map(str::trim)
-            .filter(|t| !t.is_empty())
-        {
+        for tok in main.split([',', ':']).map(str::trim).filter(|t| !t.is_empty()) {
             self.token(tok)?;
         }
         if let Some(a) = alt {
-            let open = a
-                .find('(')
-                .ok_or_else(|| format!("invalid preview window option: {a}"))?;
-            let close = a
-                .rfind(')')
-                .ok_or_else(|| format!("invalid preview window option: {a}"))?;
-            let n: u16 = a[1..open]
-                .parse()
-                .map_err(|_| format!("invalid preview window option: {a}"))?;
-            let mut alt_spec = Spec {
-                alt: None,
-                ..self.clone()
-            };
+            let open = a.find('(').ok_or_else(|| format!("invalid preview window option: {a}"))?;
+            let close = a.rfind(')').ok_or_else(|| format!("invalid preview window option: {a}"))?;
+            let n: u16 = a[1..open].parse().map_err(|_| format!("invalid preview window option: {a}"))?;
+            let mut alt_spec = Spec { alt: None, ..self.clone() };
             alt_spec.apply(&a[open + 1..close])?;
             self.alt = Some((n, Box::new(alt_spec)));
         }
@@ -120,23 +107,18 @@ impl Spec {
                 if let Some(b) = t.strip_prefix("border-") {
                     self.border = match b {
                         "inline" => BorderStyle::Line,
-                        _ => BorderStyle::parse(b)
-                            .ok_or_else(|| format!("invalid preview window option: {t}"))?,
+                        _ => BorderStyle::parse(b).ok_or_else(|| format!("invalid preview window option: {t}"))?,
                     };
                 } else if t.starts_with('+') {
                     self.scroll = Some(t.to_string());
                 } else if let Some(n) = t.strip_prefix('~') {
-                    self.header_lines = n
-                        .parse()
-                        .map_err(|_| format!("invalid preview window option: {t}"))?;
+                    self.header_lines = n.parse().map_err(|_| format!("invalid preview window option: {t}"))?;
                 } else {
                     let (num, pct) = match t.strip_suffix('%') {
                         Some(n) => (n, true),
                         None => (t, false),
                     };
-                    let v: u16 = num
-                        .parse()
-                        .map_err(|_| format!("invalid preview window option: {t}"))?;
+                    let v: u16 = num.parse().map_err(|_| format!("invalid preview window option: {t}"))?;
                     if pct && v > 100 {
                         return Err(format!("invalid preview window option: {t}"));
                     }
@@ -230,11 +212,7 @@ impl Runner {
 
     pub fn new(shell: Vec<String>, wake: Sender<()>) -> Runner {
         let (tx, rx): (Sender<Job>, Receiver<Job>) = channel();
-        let output = Arc::new(Mutex::new(Output {
-            version: 0,
-            lines: Vec::new(),
-            done: true,
-        }));
+        let output = Arc::new(Mutex::new(Output { version: 0, lines: Vec::new(), done: true }));
         let out = output.clone();
         let current: Arc<Mutex<Option<Child>>> = Arc::new(Mutex::new(None));
         let child_slot = current.clone();
@@ -256,13 +234,7 @@ impl Runner {
                     continue;
                 };
                 let mut command = Command::new(prog);
-                command
-                    .args(args)
-                    .arg(&job.cmd)
-                    .envs(job.env.iter().map(|(k, v)| (k, v)))
-                    .stdin(Stdio::null())
-                    .stdout(Stdio::piped())
-                    .stderr(Stdio::piped());
+                command.args(args).arg(&job.cmd).envs(job.env.iter().map(|(k, v)| (k, v))).stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped());
                 // a group of its own: stopping it stops what the shell runs
                 let spawned = crate::reader::spawn_in_group(&mut command);
                 let mut c = match spawned {
@@ -275,19 +247,17 @@ impl Runner {
                         continue;
                     }
                 };
-                let pumps: Vec<_> = [
-                    c.stdout.take().map(|s| Box::new(s) as Box<dyn Read + Send>),
-                    c.stderr.take().map(|s| Box::new(s) as Box<dyn Read + Send>),
-                ]
-                .into_iter()
-                .flatten()
-                .map(|r| {
-                    let out = out.clone();
-                    let wake = wake.clone();
-                    let v = job.version;
-                    thread::spawn(move || pump(r, v, &out, &wake))
-                })
-                .collect();
+                let pumps: Vec<_> =
+                    [c.stdout.take().map(|s| Box::new(s) as Box<dyn Read + Send>), c.stderr.take().map(|s| Box::new(s) as Box<dyn Read + Send>)]
+                        .into_iter()
+                        .flatten()
+                        .map(|r| {
+                            let out = out.clone();
+                            let wake = wake.clone();
+                            let v = job.version;
+                            thread::spawn(move || pump(r, v, &out, &wake))
+                        })
+                        .collect();
                 let pid = crate::reader::register(child, c);
                 // wait for this job's output in a helper so a newer job can
                 // still kill the child
@@ -311,11 +281,7 @@ impl Runner {
                 job.cmd.clear();
             }
         });
-        Runner {
-            tx,
-            output,
-            child: current,
-        }
+        Runner { tx, output, child: current }
     }
 
     pub fn run(&self, version: u64, cmd: String, env: Vec<(String, String)>) {
@@ -370,10 +336,7 @@ mod tests {
     fn spec() {
         let mut s = Spec::default();
         s.apply("up,40%,wrap,border-sharp,+{2}-5,~3").unwrap();
-        assert_eq!(
-            (s.pos, s.size, s.percent, s.wrap),
-            (Pos::Up, 40, true, true)
-        );
+        assert_eq!((s.pos, s.size, s.percent, s.wrap), (Pos::Up, 40, true, true));
         assert_eq!(s.border, BorderStyle::Sharp);
         assert_eq!(s.scroll.as_deref(), Some("+{2}-5"));
         assert_eq!(s.header_lines, 3);

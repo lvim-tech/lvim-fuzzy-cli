@@ -50,9 +50,7 @@ fn key_ok(k: &str) -> bool {
         return one(c) && c.chars().all(|c| c.is_ascii_lowercase());
     }
     if let Some(c) = k.strip_prefix("alt-") {
-        return one(c)
-            && c.chars()
-                .all(|c| c.is_ascii_graphic() && c != '\'' && c != '"' && c != '\\');
+        return one(c) && c.chars().all(|c| c.is_ascii_graphic() && c != '\'' && c != '"' && c != '\\');
     }
     false
 }
@@ -63,10 +61,7 @@ pub fn parse(v: &toml::Value, at: &dyn Fn(&str) -> String) -> (ShellCfg, Vec<Str
     let mut errs = Vec::new();
     let mut cfg = ShellCfg::default();
     let Some(t) = v.as_table() else {
-        return (
-            cfg,
-            vec![format!("{}: [shell] must be a table", at("shell"))],
-        );
+        return (cfg, vec![format!("{}: [shell] must be a table", at("shell"))]);
     };
     for (k, val) in t {
         match k.as_str() {
@@ -87,10 +82,7 @@ pub fn parse(v: &toml::Value, at: &dyn Fn(&str) -> String) -> (ShellCfg, Vec<Str
                 None => errs.push(format!("{}: shell.{k} must be a string", at(k))),
             },
             "keys" => match val.as_table() {
-                None => errs.push(format!(
-                    "{}: [shell.keys] must be a table",
-                    at("shell.keys")
-                )),
+                None => errs.push(format!("{}: [shell.keys] must be a table", at("shell.keys"))),
                 Some(keys) => {
                     for (key, m) in keys {
                         let Some(spec) = m.as_str() else {
@@ -98,10 +90,7 @@ pub fn parse(v: &toml::Value, at: &dyn Fn(&str) -> String) -> (ShellCfg, Vec<Str
                             continue;
                         };
                         if !key_ok(key) {
-                            errs.push(format!(
-                                "{}: shell.keys: \"{key}\" cannot be bound in a shell (ctrl-x, alt-x, ctrl-alt-x)",
-                                at(key)
-                            ));
+                            errs.push(format!("{}: shell.keys: \"{key}\" cannot be bound in a shell (ctrl-x, alt-x, ctrl-alt-x)", at(key)));
                             continue;
                         }
                         let (mode, act) = match spec.split_once(':') {
@@ -110,25 +99,15 @@ pub fn parse(v: &toml::Value, at: &dyn Fn(&str) -> String) -> (ShellCfg, Vec<Str
                             Some((m, "cd")) => (m, Act::Cd),
                             Some((m, "replace")) => (m, Act::Replace),
                             Some((_, other)) => {
-                                errs.push(format!(
-                                    "{}: shell.keys.\"{key}\": unknown action `{other}` (insert, cd, replace)",
-                                    at(key)
-                                ));
+                                errs.push(format!("{}: shell.keys.\"{key}\": unknown action `{other}` (insert, cd, replace)", at(key)));
                                 continue;
                             }
                         };
-                        cfg.binds.push(Bind {
-                            key: key.clone(),
-                            mode: mode.to_string(),
-                            act,
-                        });
+                        cfg.binds.push(Bind { key: key.clone(), mode: mode.to_string(), act });
                     }
                 }
             },
-            other => errs.push(format!(
-                "{}: unknown key `shell.{other}` (completion, height, popup, keys)",
-                at(other)
-            )),
+            other => errs.push(format!("{}: unknown key `shell.{other}` (completion, height, popup, keys)", at(other))),
         }
     }
     (cfg, errs)
@@ -169,10 +148,7 @@ fn quote(s: &str) -> String {
 }
 
 fn defaults(cfg: &ShellCfg) -> (String, String) {
-    (
-        cfg.height.clone().unwrap_or_else(|| "50%".into()),
-        cfg.popup.clone().unwrap_or_else(|| "center,80%".into()),
-    )
+    (cfg.height.clone().unwrap_or_else(|| "50%".into()), cfg.popup.clone().unwrap_or_else(|| "center,80%".into()))
 }
 
 const ZSH_BASE: &str = r#"
@@ -346,12 +322,9 @@ fn func_for(b: &Bind) -> (&'static str, Option<&str>) {
 }
 
 fn header(shell: &str, cfg: &ShellCfg) -> String {
-    let mut s =
-        format!("# lvim-fuzzy-cli — {shell} integration, generated from the config's [shell].\n");
+    let mut s = format!("# lvim-fuzzy-cli — {shell} integration, generated from the config's [shell].\n");
     if cfg.binds.is_empty() && cfg.completion.is_none() {
-        s.push_str(
-            "# No keys are set: add [shell.keys] to ~/.config/lvim-fuzzy/config.toml, e.g.\n",
-        );
+        s.push_str("# No keys are set: add [shell.keys] to ~/.config/lvim-fuzzy/config.toml, e.g.\n");
         s.push_str("#   [shell.keys]\n#   \"ctrl-t\" = \"files\"\n#   \"ctrl-r\" = \"shell-history\"\n#   \"alt-c\" = \"dirs:cd\"\n");
     }
     s
@@ -451,9 +424,7 @@ fn fish_command_completion() -> String {
     for o in crate::options::completion_options() {
         let name = o.trim_start_matches("--");
         match name.strip_suffix('=') {
-            Some(n) => s.push_str(&format!(
-                "complete -c lvim-fuzzy-cli -c lfz -l {n} -r -a '(lvim-fuzzy-cli --complete-list values {n})'\n"
-            )),
+            Some(n) => s.push_str(&format!("complete -c lvim-fuzzy-cli -c lfz -l {n} -r -a '(lvim-fuzzy-cli --complete-list values {n})'\n")),
             None => s.push_str(&format!("complete -c lvim-fuzzy-cli -c lfz -l {name}\n")),
         }
     }
@@ -465,11 +436,7 @@ pub fn zsh(cfg: &ShellCfg) -> String {
     let mut s = header("zsh", cfg);
     s.push_str("[[ -o interactive ]] || return 0\n");
     s.push_str(ZSH_COMMAND_COMPLETION);
-    s.push_str(&format!(
-        "__lvf_height={}\n__lvf_popup={}\n",
-        quote(&h),
-        quote(&p)
-    ));
+    s.push_str(&format!("__lvf_height={}\n__lvf_popup={}\n", quote(&h), quote(&p)));
     s.push_str(ZSH_BASE);
     for (i, b) in cfg.binds.iter().enumerate() {
         let (f, mode) = func_for(b);
@@ -478,10 +445,7 @@ pub fn zsh(cfg: &ShellCfg) -> String {
             Some(m) => format!("{f} {}", quote(m)),
             None => f.to_string(),
         };
-        s.push_str(&format!(
-            "{w}() {{ {call}; }}\nzle -N {w}\nbindkey -M emacs '{k}' {w}\nbindkey -M viins '{k}' {w}\n",
-            k = zsh_key(&b.key)
-        ));
+        s.push_str(&format!("{w}() {{ {call}; }}\nzle -N {w}\nbindkey -M emacs '{k}' {w}\nbindkey -M viins '{k}' {w}\n", k = zsh_key(&b.key)));
     }
     if let Some(t) = &cfg.completion {
         s.push_str(&format!("__lvf_trigger={}\n", quote(t)));
@@ -495,11 +459,7 @@ pub fn bash(cfg: &ShellCfg) -> String {
     let mut s = header("bash", cfg);
     s.push_str("[[ $- == *i* ]] || return 0\n");
     s.push_str(BASH_COMMAND_COMPLETION);
-    s.push_str(&format!(
-        "__lvf_height={}\n__lvf_popup={}\n",
-        quote(&h),
-        quote(&p)
-    ));
+    s.push_str(&format!("__lvf_height={}\n__lvf_popup={}\n", quote(&h), quote(&p)));
     s.push_str(BASH_BASE);
     for b in &cfg.binds {
         let (f, mode) = func_for(b);
@@ -508,9 +468,7 @@ pub fn bash(cfg: &ShellCfg) -> String {
             None => f.to_string(),
         };
         let k = bash_key(&b.key);
-        s.push_str(&format!(
-            "bind -m emacs-standard -x '\"{k}\": {call}'\nbind -m vi-insert -x '\"{k}\": {call}'\n"
-        ));
+        s.push_str(&format!("bind -m emacs-standard -x '\"{k}\": {call}'\nbind -m vi-insert -x '\"{k}\": {call}'\n"));
     }
     s
 }
@@ -520,11 +478,7 @@ pub fn fish(cfg: &ShellCfg) -> String {
     let mut s = header("fish", cfg);
     s.push_str("status is-interactive; or exit 0\n");
     s.push_str(&fish_command_completion());
-    s.push_str(&format!(
-        "set -g __lvf_height {}\nset -g __lvf_popup {}\n",
-        quote(&h),
-        quote(&p)
-    ));
+    s.push_str(&format!("set -g __lvf_height {}\nset -g __lvf_popup {}\n", quote(&h), quote(&p)));
     s.push_str(FISH_BASE);
     for b in &cfg.binds {
         let (f, mode) = func_for(b);
@@ -533,9 +487,7 @@ pub fn fish(cfg: &ShellCfg) -> String {
             None => f.to_string(),
         };
         let k = fish_key(&b.key);
-        s.push_str(&format!(
-            "bind {k} '{call}'\nbind -M insert {k} '{call}' 2>/dev/null\n"
-        ));
+        s.push_str(&format!("bind {k} '{call}'\nbind -M insert {k} '{call}' 2>/dev/null\n"));
     }
     if let Some(t) = &cfg.completion {
         s.push_str(&format!("set -g __lvf_trigger {}\n", quote(t)));
@@ -570,21 +522,9 @@ mod tests {
         let cfg = ShellCfg {
             completion: Some("**".into()),
             binds: vec![
-                Bind {
-                    key: "ctrl-t".into(),
-                    mode: "files".into(),
-                    act: Act::Insert,
-                },
-                Bind {
-                    key: "alt-c".into(),
-                    mode: "dirs".into(),
-                    act: Act::Cd,
-                },
-                Bind {
-                    key: "ctrl-r".into(),
-                    mode: "shell-history".into(),
-                    act: Act::Insert,
-                },
+                Bind { key: "ctrl-t".into(), mode: "files".into(), act: Act::Insert },
+                Bind { key: "alt-c".into(), mode: "dirs".into(), act: Act::Cd },
+                Bind { key: "ctrl-r".into(), mode: "shell-history".into(), act: Act::Insert },
             ],
             ..ShellCfg::default()
         };

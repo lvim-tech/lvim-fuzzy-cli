@@ -95,11 +95,7 @@ pub fn read_stream<R: Read>(mut r: R, sep: u8, tx: &Feed) {
         }
         let mut from = 0;
         // complete records only, unless this is the end
-        let upto = if eof {
-            buf.len()
-        } else {
-            memchr::memrchr(sep, &buf).map_or(0, |p| p + 1)
-        };
+        let upto = if eof { buf.len() } else { memchr::memrchr(sep, &buf).map_or(0, |p| p + 1) };
         while from < upto {
             let end = memchr::memchr(sep, &buf[from..upto]).map_or(upto, |p| from + p);
             let mut rec = &buf[from..end];
@@ -163,11 +159,7 @@ pub fn register(slot: &Arc<Mutex<Option<Child>>>, child: Child) -> u32 {
 pub fn release(slot: &Arc<Mutex<Option<Child>>>, pid: u32) {
     let mine = {
         let mut s = slot.lock().unwrap();
-        if s.as_ref().is_some_and(|c| c.id() == pid) {
-            s.take()
-        } else {
-            None
-        }
+        if s.as_ref().is_some_and(|c| c.id() == pid) { s.take() } else { None }
     };
     if let Some(mut c) = mine {
         let _ = c.wait();
@@ -177,9 +169,7 @@ pub fn release(slot: &Arc<Mutex<Option<Child>>>, pid: u32) {
 /// Run `cmd` in a group of its own, registered in `slot`, and return what it
 /// printed (stopped meanwhile: what came before).
 pub fn capture(mut cmd: Command, slot: &Arc<Mutex<Option<Child>>>) -> Option<Vec<u8>> {
-    cmd.stdin(Stdio::null())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::null());
+    cmd.stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::null());
     let mut child = spawn_in_group(&mut cmd).ok()?;
     let mut out = child.stdout.take()?;
     let pid = register(slot, child);
@@ -198,23 +188,12 @@ pub fn stop_slot(slot: &Arc<Mutex<Option<Child>>>) {
 }
 
 /// Run `cmd` through the shell and stream its stdout.
-pub fn read_command(
-    shell: &[String],
-    cmd: &str,
-    sep: u8,
-    tx: &Feed,
-    slot: Option<Arc<Mutex<Option<Child>>>>,
-) {
+pub fn read_command(shell: &[String], cmd: &str, sep: u8, tx: &Feed, slot: Option<Arc<Mutex<Option<Child>>>>) {
     let Some((prog, args)) = shell.split_first() else {
         return;
     };
     let mut command = Command::new(prog);
-    command
-        .args(args)
-        .arg(cmd)
-        .stdin(Stdio::null())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::null());
+    command.args(args).arg(cmd).stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::null());
     let child = spawn_in_group(&mut command);
     let Ok(mut child) = child else { return };
     let out = child.stdout.take();
@@ -252,14 +231,8 @@ pub fn read_command(
 /// `w.dup` walks a directory again under every path that reaches it, as fzf
 /// does — only a loop (a directory inside itself) is cut.
 pub fn walk(roots: &[String], w: &Walker, skip: &[String], tx: &Feed) {
-    let threads = std::thread::available_parallelism()
-        .map(|n| n.get())
-        .unwrap_or(4)
-        .clamp(2, 16);
-    let canon_roots: Vec<std::path::PathBuf> = roots
-        .iter()
-        .filter_map(|r| std::fs::canonicalize(r).ok())
-        .collect();
+    let threads = std::thread::available_parallelism().map(|n| n.get()).unwrap_or(4).clamp(2, 16);
+    let canon_roots: Vec<std::path::PathBuf> = roots.iter().filter_map(|r| std::fs::canonicalize(r).ok()).collect();
     let ctx = WalkCtx {
         w,
         skip,
@@ -269,11 +242,7 @@ pub fn walk(roots: &[String], w: &Walker, skip: &[String], tx: &Feed) {
         deferred: Mutex::new(Vec::new()),
         stop: std::sync::atomic::AtomicBool::new(false),
     };
-    let pool = rayon::ThreadPoolBuilder::new()
-        .num_threads(threads)
-        .thread_name(|i| format!("lvf-walk-{i}"))
-        .build()
-        .ok();
+    let pool = rayon::ThreadPoolBuilder::new().num_threads(threads).thread_name(|i| format!("lvf-walk-{i}")).build().ok();
     let run = |jobs: Vec<(std::path::PathBuf, String)>| match &pool {
         Some(pool) => pool.scope(|s| {
             for (dir, prefix) in &jobs {
@@ -287,10 +256,7 @@ pub fn walk(roots: &[String], w: &Walker, skip: &[String], tx: &Feed) {
             }
         }
     };
-    run(roots
-        .iter()
-        .map(|r| (std::path::PathBuf::from(r), root_prefix(r)))
-        .collect());
+    run(roots.iter().map(|r| (std::path::PathBuf::from(r), root_prefix(r))).collect());
     // the symlinks that lead outside, level by level, in path order: each target once
     let mut walked: Vec<std::path::PathBuf> = Vec::new();
     loop {
@@ -322,11 +288,7 @@ pub fn walk(roots: &[String], w: &Walker, skip: &[String], tx: &Feed) {
 }
 
 fn root_prefix(root: &str) -> String {
-    if root == "." {
-        String::new()
-    } else {
-        format!("{}/", root.trim_end_matches('/'))
-    }
+    if root == "." { String::new() } else { format!("{}/", root.trim_end_matches('/')) }
 }
 
 struct WalkCtx<'a> {
@@ -388,13 +350,7 @@ fn flush_local(tx: &Feed) {
 /// Walk one directory: its files go out, its subdirectories become tasks of
 /// their own (or are walked here, without a pool). `ancestors` is the chain of
 /// directories above this one, for cutting loops when every path is walked.
-fn walk_dir<'s>(
-    ctx: &'s WalkCtx<'s>,
-    scope: Option<&rayon::Scope<'s>>,
-    dir: &Path,
-    prefix: &str,
-    ancestors: &[(u64, u64)],
-) {
+fn walk_dir<'s>(ctx: &'s WalkCtx<'s>, scope: Option<&rayon::Scope<'s>>, dir: &Path, prefix: &str, ancestors: &[(u64, u64)]) {
     if ctx.stop.load(std::sync::atomic::Ordering::Relaxed) {
         return;
     }
@@ -428,14 +384,7 @@ fn walk_dir<'s>(
         }
         let Ok(ft) = e.file_type() else { continue };
         let path = e.path();
-        let is_dir = if ft.is_symlink() {
-            ctx.w.follow
-                && std::fs::metadata(&path)
-                    .map(|m| m.is_dir())
-                    .unwrap_or(false)
-        } else {
-            ft.is_dir()
-        };
+        let is_dir = if ft.is_symlink() { ctx.w.follow && std::fs::metadata(&path).map(|m| m.is_dir()).unwrap_or(false) } else { ft.is_dir() };
         let rel = format!("{prefix}{name}");
         if is_dir {
             if ctx.skip.iter().any(|s| s == &name) {
@@ -468,7 +417,6 @@ fn walk_dir<'s>(
     }
 }
 
-
 #[cfg(test)]
 mod block_tests {
     use super::record_blocks;
@@ -500,13 +448,7 @@ mod walk_tests {
 
     fn run(root: &Path, w: Walker) -> Vec<String> {
         let (tx, rx) = std::sync::mpsc::channel();
-        let feed = Feed {
-            tx,
-            epoch: 0,
-            build: None,
-            child: None,
-            wake: None,
-        };
+        let feed = Feed { tx, epoch: 0, build: None, child: None, wake: None };
         let r = root.to_string_lossy().into_owned();
         walk(std::slice::from_ref(&r), &w, &[".git".into(), "node_modules".into()], &feed);
         drop(feed);
@@ -521,13 +463,7 @@ mod walk_tests {
     }
 
     fn walker(dup: bool) -> Walker {
-        Walker {
-            file: true,
-            dir: false,
-            follow: true,
-            hidden: true,
-            dup,
-        }
+        Walker { file: true, dir: false, follow: true, hidden: true, dup }
     }
 
     /// A tree with a symlink into itself, one outside, two to the same outside

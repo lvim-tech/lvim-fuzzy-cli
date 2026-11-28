@@ -8,20 +8,18 @@ use std::sync::mpsc::{Receiver, channel};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
-use crossterm::event::{
-    DisableBracketedPaste, DisableMouseCapture, EnableBracketedPaste, EnableMouseCapture, Event as TermEvent, KeyEventKind,
-};
+use crossterm::event::{DisableBracketedPaste, DisableMouseCapture, EnableBracketedPaste, EnableMouseCapture, Event as TermEvent, KeyEventKind};
 use crossterm::style::Color;
 use crossterm::{cursor, execute, queue, terminal};
 
 use crate::canvas::{self, Canvas, Positioner, Rect, str_width, truncate};
-use crate::preview::Pos;
 use crate::engine::{Engine, Hits};
 use crate::item::ItemBuilder;
 use crate::keys::{self, Action, KeyMap};
 use crate::matcher::Pattern;
 use crate::options::{BorderStyle, Options};
 use crate::placeholder;
+use crate::preview::Pos;
 use crate::reader::{self, Event, Feed};
 use crate::theme::{Slot, Style, Theme};
 
@@ -391,10 +389,7 @@ impl Term {
             height,
             width: cols,
             prev: None,
-            pos: Positioner {
-                inline: !fullscreen,
-                row: 0,
-            },
+            pos: Positioner { inline: !fullscreen, row: 0 },
             mouse: opts.mouse,
             caret,
             max_height,
@@ -472,10 +467,7 @@ impl Term {
         if self.fullscreen {
             return Ok(());
         }
-        queue!(
-            self.out,
-            crossterm::style::SetAttribute(crossterm::style::Attribute::Reset)
-        )?;
+        queue!(self.out, crossterm::style::SetAttribute(crossterm::style::Attribute::Reset))?;
         for y in 0..self.height {
             self.pos.goto(&mut self.out, 0, y)?;
             queue!(self.out, terminal::Clear(terminal::ClearType::UntilNewLine))?;
@@ -543,13 +535,7 @@ fn lvim_slots(t: &mut Theme, l: &crate::lvim::Look) {
     t.set(Slot::CurFg, fg_only(l.sel[0]));
     t.set(Slot::CurBg, l.sel[0]);
     t.set(Slot::CurHl, fg_only(l.matched));
-    t.set(
-        Slot::Gutter,
-        Style {
-            bg: l.panel.bg,
-            ..Style::default()
-        },
-    );
+    t.set(Slot::Gutter, Style { bg: l.panel.bg, ..Style::default() });
     t.set(Slot::Query, fg_only(l.input));
     t.set(Slot::Prompt, l.prompt);
     t.set(Slot::Pointer, fg_only(l.marker));
@@ -568,20 +554,12 @@ fn lvim_slots(t: &mut Theme, l: &crate::lvim::Look) {
 }
 
 /// The keys: the defaults, then what the options bind.
-pub(crate) fn build_keymap(
-    opts: &Options,
-) -> Result<std::collections::HashMap<String, Vec<keys::Action>>, String> {
+pub(crate) fn build_keymap(opts: &Options) -> Result<std::collections::HashMap<String, Vec<keys::Action>>, String> {
     let mut keymap = keys::default_keymap();
     if opts.history.is_some() {
         // as fzf: with --history, ctrl-p / ctrl-n walk the earlier queries
         for (k, a) in [("ctrl-p", "prev-history"), ("ctrl-n", "next-history")] {
-            keymap.insert(
-                k.into(),
-                vec![keys::Action {
-                    name: a.into(),
-                    arg: None,
-                }],
-            );
+            keymap.insert(k.into(), vec![keys::Action { name: a.into(), arg: None }]);
         }
     }
     // standalone at a terminal: enter opens the item in the editor and alt-y
@@ -589,12 +567,7 @@ pub(crate) fn build_keymap(
     // enter prints, as in fzf
     {
         use std::io::IsTerminal;
-        let act = |n: &str| {
-            vec![keys::Action {
-                name: n.into(),
-                arg: None,
-            }]
-        };
+        let act = |n: &str| vec![keys::Action { name: n.into(), arg: None }];
         if std::io::stdout().is_terminal() && opts.expect.is_empty() {
             keymap.insert("enter".into(), act("open"));
         }
@@ -644,10 +617,7 @@ pub fn build_theme(opts: &Options, look: Option<&crate::lvim::Look>) -> Result<T
 /// How an item names the file to preview: `--target` (modes set it), the
 /// `--preview-nvim` template, or the item itself.
 fn preview_target(o: &Options) -> String {
-    o.target
-        .clone()
-        .or_else(|| o.preview_nvim.clone())
-        .unwrap_or_else(|| "{}".into())
+    o.target.clone().or_else(|| o.preview_nvim.clone()).unwrap_or_else(|| "{}".into())
 }
 
 /// The preview plugins of `~/.config/lvim-plugins` (or `$LVIM_PLUGIN_ROOTS`, `:`-separated), set up with lfz's own
@@ -673,12 +643,8 @@ fn preview_order(o: &Options) -> Result<Vec<pview::Provider>, String> {
     // installed or asked for), 3. the built-in file preview (lvim look), 4. the --preview command
     // (everything that is not a file)
     // (a directory, a table, an archive, a binary file and text come from the preview plugin, first in the chain)
-    let mut v = vec![
-        pview::Provider::Plugin,
-    ];
-    if o.preview_nvim.is_some()
-        || crate::modes::on_path(o.nvim.split_whitespace().next().unwrap_or("nvim"))
-    {
+    let mut v = vec![pview::Provider::Plugin];
+    if o.preview_nvim.is_some() || crate::modes::on_path(o.nvim.split_whitespace().next().unwrap_or("nvim")) {
         v.push(pview::Provider::Nvim);
     }
     v.push(pview::Provider::File);
@@ -691,15 +657,9 @@ fn preview_order(o: &Options) -> Result<Vec<pview::Provider>, String> {
 /// "Files" when the finder walks the directory itself, "Search" otherwise.
 fn default_title(o: &Options) -> String {
     use std::io::IsTerminal;
-    let cmd = std::env::var("LVIM_FUZZY_DEFAULT_COMMAND")
-        .ok()
-        .filter(|s| !s.is_empty());
+    let cmd = std::env::var("LVIM_FUZZY_DEFAULT_COMMAND").ok().filter(|s| !s.is_empty());
     if std::io::stdin().is_terminal() && cmd.is_none() {
-        if o.walker.dir && !o.walker.file {
-            "Directories".into()
-        } else {
-            "Files".into()
-        }
+        if o.walker.dir && !o.walker.file { "Directories".into() } else { "Files".into() }
     } else {
         "Search".into()
     }
@@ -707,10 +667,7 @@ fn default_title(o: &Options) -> String {
 
 pub fn stage(name: &str) {
     if let Ok(p) = std::env::var("LVIM_FUZZY_STAGES")
-        && let Ok(mut f) = std::fs::OpenOptions::new()
-            .create(true)
-            .append(true)
-            .open(p)
+        && let Ok(mut f) = std::fs::OpenOptions::new().create(true).append(true).open(p)
     {
         use std::io::Write as _;
         static T0: std::sync::OnceLock<Instant> = std::sync::OnceLock::new();
@@ -735,15 +692,8 @@ pub fn run(opts: Options) -> Result<i32, String> {
     // asked now, before the keyboard is read (the terminal answers on stdin)
     let popup_bg = {
         use std::io::IsTerminal;
-        let term_bg = if std::io::stderr().is_terminal() || std::io::stdout().is_terminal() {
-            crate::lvim::terminal_colors().map(|t| t.bg)
-        } else {
-            None
-        };
-        term_bg
-            .or(look.as_ref().and_then(|l| l.panel.bg))
-            .or(theme.get(crate::theme::Slot::Bg).bg)
-            .map(crate::lvim::shade)
+        let term_bg = if std::io::stderr().is_terminal() || std::io::stdout().is_terminal() { crate::lvim::terminal_colors().map(|t| t.bg) } else { None };
+        term_bg.or(look.as_ref().and_then(|l| l.panel.bg)).or(theme.get(crate::theme::Slot::Bg).bg).map(crate::lvim::shade)
     };
     let keymap = build_keymap(&opts)?;
     let mut expect = Vec::new();
@@ -767,10 +717,7 @@ pub fn run(opts: Options) -> Result<i32, String> {
         spec.size = n.clamp(10, 90);
     }
     let pv = Preview {
-        runner: Some(crate::preview::Runner::new(
-            crate::shell_command(&opts),
-            wake_tx.clone(),
-        )),
+        runner: Some(crate::preview::Runner::new(crate::shell_command(&opts), wake_tx.clone())),
         template: opts.preview.clone(),
         // (no word yet: the minimal look without the preview, the full one with it), unless the options hide it
         visible: !spec.hidden && saved.visible.unwrap_or(!opts.minimal),
@@ -842,12 +789,7 @@ pub fn run(opts: Options) -> Result<i32, String> {
             .history
             .as_ref()
             .and_then(|p| std::fs::read_to_string(p).ok())
-            .map(|t| {
-                t.lines()
-                    .filter(|l| !l.is_empty())
-                    .map(str::to_string)
-                    .collect()
-            })
+            .map(|t| t.lines().filter(|l| !l.is_empty()).map(str::to_string).collect())
             .unwrap_or_default(),
         hist_pos: None,
         hist_draft: String::new(),
@@ -890,10 +832,7 @@ pub fn run(opts: Options) -> Result<i32, String> {
         header_items: Vec::new(),
         reload_child,
         yank: String::new(),
-        hits: Hits::All {
-            count: 0,
-            tac: opts.tac,
-        },
+        hits: Hits::All { count: 0, tac: opts.tac },
         requested: 0,
         received: 0,
         asked: Vec::new(),
@@ -915,10 +854,7 @@ pub fn run(opts: Options) -> Result<i32, String> {
         menu: None,
         theme_menu: None,
         print_folder: false,
-        theme_name: opts
-            .theme
-            .clone()
-            .unwrap_or_else(|| crate::lvim::TERMINAL.to_string()),
+        theme_name: opts.theme.clone().unwrap_or_else(|| crate::lvim::TERMINAL.to_string()),
         spinner: 0,
         load_fired: false,
         temps: Vec::new(),
@@ -945,13 +881,7 @@ pub fn run(opts: Options) -> Result<i32, String> {
         app.toast(n, false);
     }
     if !app.opts.unsupported.is_empty() {
-        let list = app
-            .opts
-            .unsupported
-            .iter()
-            .map(|s| format!("--{s}"))
-            .collect::<Vec<_>>()
-            .join(", ");
+        let list = app.opts.unsupported.iter().map(|s| format!("--{s}")).collect::<Vec<_>>().join(", ");
         app.toast(format!("not implemented yet: {list}"), true);
     }
 
@@ -959,17 +889,11 @@ pub fn run(opts: Options) -> Result<i32, String> {
     let wait_all = app.opts.select_1 || app.opts.exit_0 || app.opts.sync;
     let adaptive = app.opts.height.is_some_and(|h| h.adaptive);
     if wait_all || adaptive {
-        let deadline = if wait_all {
-            None
-        } else {
-            Some(Instant::now() + Duration::from_millis(200))
-        };
+        let deadline = if wait_all { None } else { Some(Instant::now() + Duration::from_millis(200)) };
         while app.loading {
             let ev = match deadline {
                 None => feed_rx.recv().ok(),
-                Some(d) => feed_rx
-                    .recv_timeout(d.saturating_duration_since(Instant::now()))
-                    .ok(),
+                Some(d) => feed_rx.recv_timeout(d.saturating_duration_since(Instant::now())).ok(),
             };
             match ev {
                 Some((ep, e)) => app.ingest(ep, e),
@@ -980,9 +904,7 @@ pub fn run(opts: Options) -> Result<i32, String> {
         if wait_all {
             let items = app.engine.items.read().unwrap();
             let q: String = app.query_str_for_search();
-            let hits =
-                crate::engine::run_match(&items, &q, &crate::match_settings(&app.opts), None)
-                    .unwrap();
+            let hits = crate::engine::run_match(&items, &q, &crate::match_settings(&app.opts), None).unwrap();
             if hits.len() == 1 && app.opts.select_1 {
                 let line = app.output_line(items.at(hits.get(0).unwrap() as usize));
                 drop(items);
@@ -1003,12 +925,7 @@ pub fn run(opts: Options) -> Result<i32, String> {
         return app.dump(&path, &feed_rx);
     }
     let needed = adaptive.then(|| app.needed_height());
-    let mut term = Term::open(
-        &app.opts,
-        needed,
-        app.look.as_ref().and_then(|l| l.caret.bg),
-    )
-    .map_err(|e| format!("cannot open the terminal: {e}"))?;
+    let mut term = Term::open(&app.opts, needed, app.look.as_ref().and_then(|l| l.caret.bg)).map_err(|e| format!("cannot open the terminal: {e}"))?;
     // file icons as Material images where the terminal takes them: in raw mode, before input is read
     if app.opts.icons
         && let Some(m) = lvim_fuzzy_ui::iconimg::Mode::parse(&app.opts.icon_mode)
@@ -1063,15 +980,10 @@ impl App {
         }
         if self.opts.raw {
             // raw: list everything, remember what matches
-            let set: std::collections::HashSet<u32> = (0..self.hits.len())
-                .filter_map(|i| self.hits.get(i))
-                .collect();
+            let set: std::collections::HashSet<u32> = (0..self.hits.len()).filter_map(|i| self.hits.get(i)).collect();
             let count = self.engine.items.read().unwrap().len();
             self.raw_set = (!self.query.is_empty() && self.search).then_some(set);
-            self.hits = Hits::All {
-                count,
-                tac: self.opts.tac,
-            };
+            self.hits = Hits::All { count, tac: self.opts.tac };
         } else {
             self.raw_set = None;
         }
@@ -1084,11 +996,7 @@ impl App {
                     self.hits
                         .get(p)
                         .and_then(|i| items.get(i as usize))
-                        .is_some_and(|it| {
-                            self.opts.id_nth.as_ref().is_some_and(|r| {
-                                crate::fields::extract(it.raw(), &self.opts.delimiter, r) == key
-                            })
-                        })
+                        .is_some_and(|it| self.opts.id_nth.as_ref().is_some_and(|r| crate::fields::extract(it.raw(), &self.opts.delimiter, r) == key))
                 });
                 if let Some(p) = found {
                     self.cursor = p;
@@ -1109,26 +1017,24 @@ impl App {
         };
         for req in reqs {
             match req {
-                crate::listen::Req::Actions(body, reply) => {
-                    match keys::parse_binds(&format!("x:{body}")) {
-                        Ok(b) => {
-                            let acts = b.into_iter().next().map(|(_, a)| a).unwrap_or_default();
-                            if !self.opts.listen_unsafe
-                                && let Some(a) = self.unsafe_in(&acts, 0)
-                            {
-                                let _ = reply.send(Some(format!("{a} needs --listen-unsafe")));
-                                continue;
-                            }
-                            let _ = reply.send(None);
-                            if let Some(o) = self.run_actions(&acts, Some(term))? {
-                                return Ok(Some(o));
-                            }
+                crate::listen::Req::Actions(body, reply) => match keys::parse_binds(&format!("x:{body}")) {
+                    Ok(b) => {
+                        let acts = b.into_iter().next().map(|(_, a)| a).unwrap_or_default();
+                        if !self.opts.listen_unsafe
+                            && let Some(a) = self.unsafe_in(&acts, 0)
+                        {
+                            let _ = reply.send(Some(format!("{a} needs --listen-unsafe")));
+                            continue;
                         }
-                        Err(e) => {
-                            let _ = reply.send(Some(e));
+                        let _ = reply.send(None);
+                        if let Some(o) = self.run_actions(&acts, Some(term))? {
+                            return Ok(Some(o));
                         }
                     }
-                }
+                    Err(e) => {
+                        let _ = reply.send(Some(e));
+                    }
+                },
                 crate::listen::Req::State(limit, offset, reply) => {
                     let _ = reply.send(self.state_json(limit, offset));
                 }
@@ -1172,10 +1078,7 @@ impl App {
                 None => "null".into(),
             }
         };
-        let matches: Vec<String> = (offset..offset.saturating_add(limit).min(self.hits.len()))
-            .filter_map(|i| self.hits.get(i))
-            .map(item)
-            .collect();
+        let matches: Vec<String> = (offset..offset.saturating_add(limit).min(self.hits.len())).filter_map(|i| self.hits.get(i)).map(item).collect();
         let selected: Vec<String> = self.selected.iter().map(|&i| item(i)).collect();
         format!(
             "{{\"reading\":{},\"progress\":100,\"query\":{},\"position\":{},\"sort\":{},\"totalCount\":{},\"matchCount\":{},\"current\":{},\"matches\":[{}],\"selected\":[{}]}}",
@@ -1185,9 +1088,7 @@ impl App {
             self.sort,
             items.len(),
             self.matched_count(),
-            self.current_index()
-                .map(item)
-                .unwrap_or_else(|| "null".into()),
+            self.current_index().map(item).unwrap_or_else(|| "null".into()),
             matches.join(","),
             selected.join(","),
         )
@@ -1224,10 +1125,7 @@ impl App {
     /// (`LVIM_FUZZY_DUMP=file`, size from `LVIM_FUZZY_DUMP_SIZE=WxH`).
     fn dump(mut self, path: &str, feed_rx: &Receiver<(u64, Event)>) -> Result<i32, String> {
         let size = std::env::var("LVIM_FUZZY_DUMP_SIZE").unwrap_or_else(|_| "120x30".into());
-        let (w, h) = size
-            .split_once('x')
-            .and_then(|(a, b)| Some((a.parse().ok()?, b.parse().ok()?)))
-            .unwrap_or((120, 30));
+        let (w, h) = size.split_once('x').and_then(|(a, b)| Some((a.parse().ok()?, b.parse().ok()?))).unwrap_or((120, 30));
         let out = File::create(path).map_err(|e| e.to_string())?;
         let mut term = Term {
             out: BufWriter::new(out),
@@ -1235,10 +1133,7 @@ impl App {
             height: h,
             width: w,
             prev: None,
-            pos: Positioner {
-                inline: false,
-                row: 0,
-            },
+            pos: Positioner { inline: false, row: 0 },
             mouse: false,
             caret: None,
             max_height: h,
@@ -1292,11 +1187,7 @@ impl App {
     }
 
     fn toast(&mut self, text: String, error: bool) {
-        self.toast = Some(Toast {
-            text,
-            error,
-            until: Instant::now() + Duration::from_secs(4),
-        });
+        self.toast = Some(Toast { text, error, until: Instant::now() + Duration::from_secs(4) });
     }
 
     fn query_string(&self) -> String {
@@ -1310,20 +1201,12 @@ impl App {
         let q = self.shown_query.trim();
         // F3 from live grep: the grep query kept aside; a grep ➤ filter mode:
         // the pattern it started with
-        let g = if self.live_stash.is_some() {
-            self.live_query.trim()
-        } else {
-            self.opts.grep_pattern.trim()
-        };
+        let g = if self.live_stash.is_some() { self.live_query.trim() } else { self.opts.grep_pattern.trim() };
         if g.is_empty() {
             return q.to_string();
         }
         let grep = format!("'{}", g.replace(' ', "\\ "));
-        if q.is_empty() {
-            grep
-        } else {
-            format!("{grep} {q}")
-        }
+        if q.is_empty() { grep } else { format!("{grep} {q}") }
     }
 
     /// The result of request `g` is shown: its query is what highlights.
@@ -1338,11 +1221,7 @@ impl App {
         if let Some(q) = &self.search_override {
             return q.clone();
         }
-        if self.search {
-            self.query_string()
-        } else {
-            String::new()
-        }
+        if self.search { self.query_string() } else { String::new() }
     }
 
     fn needed_height(&self) -> u16 {
@@ -1433,17 +1312,12 @@ impl App {
                 && items.len() > n + (n / 10).max(1)
             {
                 // renumbered: earlier matches no longer point at the same items
-                self.engine
-                    .resets
-                    .fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                self.engine.resets.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
                 items.keep_last(n);
                 self.selected.clear();
                 self.selset.clear();
                 self.tracked = None;
-                self.hits = Hits::All {
-                    count: 0,
-                    tac: self.opts.tac,
-                };
+                self.hits = Hits::All { count: 0, tac: self.opts.tac };
                 self.cursor = 0;
             }
         }
@@ -1451,9 +1325,7 @@ impl App {
     }
 
     fn request(&mut self) {
-        self.requested = self
-            .engine
-            .request(&self.query_str_for_search(), self.sort, self.scope);
+        self.requested = self.engine.request(&self.query_str_for_search(), self.sort, self.scope);
         self.asked.push((self.requested, self.query_string()));
         if self.asked.len() > 64 {
             self.asked.drain(..32);
@@ -1502,12 +1374,7 @@ impl App {
     fn chosen_lines(&self) -> Vec<String> {
         let items = self.engine.items.read().unwrap();
         if !self.selected.is_empty() {
-            return self
-                .selected
-                .iter()
-                .filter_map(|&i| items.get(i as usize))
-                .map(|it| self.output_line(it))
-                .collect();
+            return self.selected.iter().filter_map(|&i| items.get(i as usize)).map(|it| self.output_line(it)).collect();
         }
         match self.current_index().and_then(|i| items.get(i as usize)) {
             Some(it) => vec![self.output_line(it)],
@@ -1576,11 +1443,7 @@ impl App {
                     let _ = out.write_all(end);
                 }
                 let _ = out.flush();
-                Ok(if lines.is_empty() && self.prints.is_empty() {
-                    1
-                } else {
-                    0
-                })
+                Ok(if lines.is_empty() && self.prints.is_empty() { 1 } else { 0 })
             }
         }
     }
@@ -1653,9 +1516,7 @@ impl App {
                 }
             }
             marks.push(("ingest", t0.elapsed()));
-            if self.dirty_items
-                && (self.last_request.elapsed() > Duration::from_millis(60) || !self.loading)
-            {
+            if self.dirty_items && (self.last_request.elapsed() > Duration::from_millis(60) || !self.loading) {
                 self.request();
             }
             // results
@@ -1666,8 +1527,7 @@ impl App {
                 // a result of a query already typed past: the rows stay until
                 // the latest one (no screen in between), unless the latest is
                 // slow to come — then the newest so far is shown
-                let stale = g < self.requested
-                    && (hits.is_empty() || self.last_shown.elapsed() < Duration::from_millis(150));
+                let stale = g < self.requested && (hits.is_empty() || self.last_shown.elapsed() < Duration::from_millis(150));
                 if stale && !self.hits.is_empty() {
                     self.received = self.received.max(g);
                 } else if g >= self.received {
@@ -1712,11 +1572,7 @@ impl App {
                 self.spinner = (self.spinner + 1) % SPINNER.len();
                 last_spin = Instant::now();
             }
-            if self
-                .toast
-                .as_ref()
-                .is_some_and(|t| Instant::now() > t.until)
-            {
+            if self.toast.as_ref().is_some_and(|t| Instant::now() > t.until) {
                 self.toast = None;
             }
             marks.push(("results", t0.elapsed()));
@@ -1749,10 +1605,7 @@ impl App {
                 // the whole frame, the keys included (a key can wait on a lock)
                 let busy = t0.elapsed();
                 if busy > Duration::from_millis(16)
-                    && let Ok(mut f) = std::fs::OpenOptions::new()
-                        .create(true)
-                        .append(true)
-                        .open(path)
+                    && let Ok(mut f) = std::fs::OpenOptions::new().create(true).append(true).open(path)
                 {
                     use std::io::Write as _;
                     let items = self.engine.items.read().unwrap().len();
@@ -1794,21 +1647,13 @@ impl App {
         }
     }
 
-    fn handle_event(
-        &mut self,
-        ev: TermEvent,
-        term: &mut Term,
-        expect: &[String],
-    ) -> std::io::Result<Option<Outcome>> {
+    fn handle_event(&mut self, ev: TermEvent, term: &mut Term, expect: &[String]) -> std::io::Result<Option<Outcome>> {
         match ev {
             TermEvent::Key(k) => {
                 // LVIM_FUZZY_KEYLOG=FILE: every key as the terminal sent it and the
                 // name it gets (for finding out why a binding does not fire)
                 if let Ok(path) = std::env::var("LVIM_FUZZY_KEYLOG")
-                    && let Ok(mut f) = std::fs::OpenOptions::new()
-                        .create(true)
-                        .append(true)
-                        .open(path)
+                    && let Ok(mut f) = std::fs::OpenOptions::new().create(true).append(true).open(path)
                 {
                     use std::io::Write as _;
                     let _ = writeln!(f, "{:?} -> {:?}", k, keys::key_name(&k));
@@ -1856,10 +1701,7 @@ impl App {
                 }
                 if self.pv.focus && self.pv.nvim.is_some() {
                     // only the focus toggle key itself is ours while Neovim has focus
-                    let is_toggle = self
-                        .keymap
-                        .get(&name)
-                        .is_some_and(|a| a.iter().any(|x| x.name == "toggle-preview-focus"));
+                    let is_toggle = self.keymap.get(&name).is_some_and(|a| a.iter().any(|x| x.name == "toggle-preview-focus"));
                     if !is_toggle {
                         self.nvim_key(&k);
                         return Ok(None);
@@ -1881,13 +1723,8 @@ impl App {
                         "ctrl-y" => ("yank", "preview-up"),
                         _ => ("", ""),
                     };
-                    if !scroll.is_empty()
-                        && self.keymap.get(&name).is_some_and(|a| a.len() == 1 && a[0].name == editing)
-                    {
-                        let acts = vec![keys::Action {
-                            name: scroll.into(),
-                            arg: None,
-                        }];
+                    if !scroll.is_empty() && self.keymap.get(&name).is_some_and(|a| a.len() == 1 && a[0].name == editing) {
+                        let acts = vec![keys::Action { name: scroll.into(), arg: None }];
                         return self.run_actions(&acts, Some(term));
                     }
                 }
@@ -2025,26 +1862,22 @@ impl App {
                         _ => {}
                     }
                 }
-                if let crossterm::event::MouseEventKind::Down(crossterm::event::MouseButton::Left) =
-                    m.kind
+                if let crossterm::event::MouseEventKind::Down(crossterm::event::MouseButton::Left) = m.kind
                     && let Some(acts) = self.click_footer(m.column, m.row)
                 {
                     return self.run_actions(&acts, Some(term));
                 }
-                if let crossterm::event::MouseEventKind::Down(crossterm::event::MouseButton::Left) =
-                    m.kind
-                {
+                if let crossterm::event::MouseEventKind::Down(crossterm::event::MouseButton::Left) = m.kind {
                     let row = m.row;
                     if let Some(&(_, hit)) = self.row_map.iter().find(|(y, _)| *y == row) {
                         let again = hit == self.cursor;
                         self.cursor = hit;
                         if again
-                            && self
-                                .last_click
-                                .is_some_and(|t| t.elapsed() < Duration::from_millis(400))
-                            && let Some(acts) = self.keymap.get("double-click").cloned() {
-                                return self.run_actions(&acts, Some(term));
-                            }
+                            && self.last_click.is_some_and(|t| t.elapsed() < Duration::from_millis(400))
+                            && let Some(acts) = self.keymap.get("double-click").cloned()
+                        {
+                            return self.run_actions(&acts, Some(term));
+                        }
                         self.last_click = Some(Instant::now());
                     }
                     return Ok(None);

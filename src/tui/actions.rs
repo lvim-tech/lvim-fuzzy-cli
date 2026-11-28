@@ -13,42 +13,24 @@ fn is_word(c: char, filepath: bool) -> bool {
 /// The editor for several files: (n)vim with lines (grep results) gets them
 /// as a quickfix list (`-q`: every hit at its place, :cnext between them);
 /// else every file as an argument.
-pub(super) fn editor_command_many(
-    editor: Option<&str>,
-    targets: &[(String, usize, usize)],
-) -> String {
+pub(super) fn editor_command_many(editor: Option<&str>, targets: &[(String, usize, usize)]) -> String {
     if let [(p, l, c)] = targets {
         return editor_command(editor, p, *l, *c);
     }
-    let ed = editor
-        .filter(|s| !s.trim().is_empty())
-        .unwrap_or("nvim")
-        .to_string();
-    let files: Vec<String> = targets
-        .iter()
-        .map(|(p, _, _)| crate::placeholder::quote(p))
-        .collect();
+    let ed = editor.filter(|s| !s.trim().is_empty()).unwrap_or("nvim").to_string();
+    let files: Vec<String> = targets.iter().map(|(p, _, _)| crate::placeholder::quote(p)).collect();
     if ed.contains("{file}") {
         let (_, l, c) = &targets[0];
-        return ed
-            .replace("{file}", &files.join(" "))
-            .replace("{line}", &l.max(&1).to_string())
-            .replace("{col}", &c.max(&1).to_string());
+        return ed.replace("{file}", &files.join(" ")).replace("{line}", &l.max(&1).to_string()).replace("{col}", &c.max(&1).to_string());
     }
     let prog = ed.split_whitespace().next().unwrap_or("");
-    let base = std::path::Path::new(prog)
-        .file_name()
-        .map(|s| s.to_string_lossy().to_string())
-        .unwrap_or_default();
+    let base = std::path::Path::new(prog).file_name().map(|s| s.to_string_lossy().to_string()).unwrap_or_default();
     let vimlike = matches!(base.as_str(), "vi" | "vim" | "nvim" | "gvim");
     if vimlike && targets.iter().any(|(_, l, _)| *l > 0) {
         // a quickfix file that outlives this process (the editor reads it
         // after the finder is gone)
         let qf = lvim_fuzzy_ui::util::scratch().join("qf.txt");
-        let text: String = targets
-            .iter()
-            .map(|(p, l, c)| format!("{}:{}:{}:\n", p, l.max(&1), c.max(&1)))
-            .collect();
+        let text: String = targets.iter().map(|(p, l, c)| format!("{}:{}:{}:\n", p, l.max(&1), c.max(&1))).collect();
         if lvim_fuzzy_ui::util::write_new(&qf, text.as_bytes()).is_ok() {
             // the editor deletes the file itself once it has read it (this finder is gone by then, and its directory with it — the editor
             // has the file open by then); `-q` reads it at the start
@@ -61,26 +43,16 @@ pub(super) fn editor_command_many(
 }
 
 pub(super) fn editor_command(editor: Option<&str>, path: &str, line: usize, col: usize) -> String {
-    let ed = editor
-        .filter(|s| !s.trim().is_empty())
-        .unwrap_or("nvim")
-        .to_string();
+    let ed = editor.filter(|s| !s.trim().is_empty()).unwrap_or("nvim").to_string();
     let file = crate::placeholder::quote(path);
     let (line, col) = (line.max(1), col.max(1));
     if ed.contains("{file}") {
-        return ed
-            .replace("{file}", &file)
-            .replace("{line}", &line.to_string())
-            .replace("{col}", &col.to_string());
+        return ed.replace("{file}", &file).replace("{line}", &line.to_string()).replace("{col}", &col.to_string());
     }
     let prog = ed.split_whitespace().next().unwrap_or("");
-    let base = std::path::Path::new(prog)
-        .file_name()
-        .map(|s| s.to_string_lossy().to_string())
-        .unwrap_or_default();
+    let base = std::path::Path::new(prog).file_name().map(|s| s.to_string_lossy().to_string()).unwrap_or_default();
     match base.as_str() {
-        "vi" | "vim" | "nvim" | "gvim" | "nano" | "micro" | "kak" | "emacs" | "emacsclient"
-        | "hx" | "helix" | "joe" | "ne" => format!("{ed} +{line} {file}"),
+        "vi" | "vim" | "nvim" | "gvim" | "nano" | "micro" | "kak" | "emacs" | "emacsclient" | "hx" | "helix" | "joe" | "ne" => format!("{ed} +{line} {file}"),
         "code" | "codium" | "code-insiders" | "cursor" => {
             format!("{ed} --goto {file}:{line}:{col}")
         }
@@ -90,21 +62,14 @@ pub(super) fn editor_command(editor: Option<&str>, path: &str, line: usize, col:
 
 /// Whether `change-X` / `transform-X` names a text target apply_text knows.
 fn is_text_target(n: &str) -> bool {
-    let t = n
-        .trim_start_matches("change-")
-        .trim_start_matches("transform-");
-    matches!(
-        t,
-        "prompt" | "ghost" | "header" | "preview-label" | "query" | "search" | "nth" | "with-nth"
-    )
+    let t = n.trim_start_matches("change-").trim_start_matches("transform-");
+    matches!(t, "prompt" | "ghost" | "header" | "preview-label" | "query" | "search" | "nth" | "with-nth")
 }
 
 impl App {
     /// A live source: every query change re-runs the command (`change:reload`).
     pub(super) fn is_live(&self) -> bool {
-        self.keymap
-            .get("change")
-            .is_some_and(|a| a.iter().any(|x| x.name.starts_with("reload")))
+        self.keymap.get("change").is_some_and(|a| a.iter().any(|x| x.name.starts_with("reload")))
     }
 
     /// Set a text property (the target of change-* / transform-* / bg-transform-*).
@@ -144,9 +109,7 @@ impl App {
                     // bumped under the write lock: whoever reads the items
                     // sees the count that goes with them
                     let mut items = self.engine.items.write().unwrap();
-                    self.engine
-                        .resets
-                        .fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                    self.engine.resets.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
                     items.rebuild(&self.builder);
                 }
                 self.request();
@@ -254,23 +217,10 @@ impl App {
     /// `expand` with item `current` as `{}` (another than the focused one).
     pub(super) fn expand_for(&mut self, current: Option<u32>, template: &str) -> String {
         let items = self.engine.items.read().unwrap();
-        let cur = current
-            .and_then(|i| items.get(i as usize))
-            .map(|it| (it.raw(), it.index));
-        let selected = self
-            .selected
-            .iter()
-            .filter_map(|&i| items.get(i as usize))
-            .map(|it| (it.raw(), it.index))
-            .collect();
+        let cur = current.and_then(|i| items.get(i as usize)).map(|it| (it.raw(), it.index));
+        let selected = self.selected.iter().filter_map(|&i| items.get(i as usize)).map(|it| (it.raw(), it.index)).collect();
         let q = self.query_string();
-        let ctx = placeholder::Context {
-            current: cur,
-            selected,
-            query: &q,
-            delimiter: &self.opts.delimiter,
-            scratch: &lvim_fuzzy_ui::util::scratch(),
-        };
+        let ctx = placeholder::Context { current: cur, selected, query: &q, delimiter: &self.opts.delimiter, scratch: &lvim_fuzzy_ui::util::scratch() };
         let mut temps = Vec::new();
         let s = placeholder::expand(template, &ctx, &mut temps);
         drop(items);
@@ -286,21 +236,11 @@ impl App {
         c.env("LVIM_FUZZY_PROMPT", &self.prompt);
         c.env("LVIM_FUZZY_MATCH_COUNT", self.hits.len().to_string());
         c.env("LVIM_FUZZY_SELECT_COUNT", self.selected.len().to_string());
-        c.env(
-            "LVIM_FUZZY_TOTAL_COUNT",
-            self.engine.items.read().unwrap().len().to_string(),
-        );
+        c.env("LVIM_FUZZY_TOTAL_COUNT", self.engine.items.read().unwrap().len().to_string());
         c.env("LVIM_FUZZY_POS", (self.cursor + 1).to_string());
         c.env("LVIM_FUZZY", "1");
         if let Some(a) = &self.listen_addr {
-            c.env(
-                if a.contains('/') {
-                    "LVIM_FUZZY_SOCK"
-                } else {
-                    "LVIM_FUZZY_PORT"
-                },
-                a,
-            );
+            c.env(if a.contains('/') { "LVIM_FUZZY_SOCK" } else { "LVIM_FUZZY_PORT" }, a);
         }
         c
     }
@@ -308,19 +248,13 @@ impl App {
     /// Run `cmd` and return its stdout (trailing newline removed).
     pub(super) fn capture(&mut self, template: &str) -> String {
         let cmd = self.expand(template);
-        let out = self
-            .command(&cmd)
-            .stdin(Stdio::null())
-            .stderr(Stdio::null())
-            .output();
+        let out = self.command(&cmd).stdin(Stdio::null()).stderr(Stdio::null()).output();
         match out {
             Ok(o) => {
                 if !o.status.success() {
                     self.toast(format!("command failed ({}): {cmd}", o.status), true);
                 }
-                String::from_utf8_lossy(&o.stdout)
-                    .trim_end_matches('\n')
-                    .to_string()
+                String::from_utf8_lossy(&o.stdout).trim_end_matches('\n').to_string()
             }
             Err(e) => {
                 self.toast(format!("cannot run command: {e}"), true);
@@ -342,14 +276,10 @@ impl App {
         // that goes with them
         // the running search is for items about to go: cancelled first, so
         // it lets go of them at once and the keys do not wait for it
-        self.engine
-            .generation
-            .fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        self.engine.generation.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
         let old = {
             let mut items = self.engine.items.write().unwrap();
-            self.engine
-                .resets
-                .fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+            self.engine.resets.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
             std::mem::take(&mut *items)
         };
         std::thread::spawn(move || drop(old));
@@ -376,11 +306,7 @@ impl App {
         self.request();
     }
 
-    pub(super) fn run_actions(
-        &mut self,
-        acts: &[Action],
-        mut term: Option<&mut Term>,
-    ) -> std::io::Result<Option<Outcome>> {
+    pub(super) fn run_actions(&mut self, acts: &[Action], mut term: Option<&mut Term>) -> std::io::Result<Option<Outcome>> {
         for a in acts {
             let arg = a.arg.clone().unwrap_or_default();
             let len = self.hits.len();
@@ -509,9 +435,7 @@ impl App {
                         }
                     } else if self.offset > 0 {
                         self.offset -= 1;
-                        self.cursor = self
-                            .cursor
-                            .min(self.offset + self.list_rows.saturating_sub(1));
+                        self.cursor = self.cursor.min(self.offset + self.list_rows.saturating_sub(1));
                     }
                 }
                 "toggle" => self.toggle_current(),
@@ -570,9 +494,10 @@ impl App {
                         self.query.remove(self.qcur);
                         self.query_changed();
                     } else if self.query.is_empty()
-                        && let Some(acts) = self.keymap.get("backward-eof").cloned() {
-                            return self.run_actions(&acts, term);
-                        }
+                        && let Some(acts) = self.keymap.get("backward-eof").cloned()
+                    {
+                        return self.run_actions(&acts, term);
+                    }
                 }
                 "delete-char" | "delete-char/eof" => {
                     if self.query.is_empty() && a.name.ends_with("/eof") {
@@ -635,11 +560,7 @@ impl App {
                     }
                 }
                 "put" => {
-                    let s = if a.arg.is_some() {
-                        arg.clone()
-                    } else {
-                        String::new()
-                    };
+                    let s = if a.arg.is_some() { arg.clone() } else { String::new() };
                     for c in s.chars() {
                         self.query.insert(self.qcur, c);
                         self.qcur += 1;
@@ -656,15 +577,9 @@ impl App {
                 "change-ghost" => self.ghost = arg.clone(),
                 "transform-ghost" => self.ghost = self.capture(&arg),
                 "change-header" => self.header = arg.lines().map(str::to_string).collect(),
-                "transform-header" => {
-                    self.header = self.capture(&arg).lines().map(str::to_string).collect()
-                }
+                "transform-header" => self.header = self.capture(&arg).lines().map(str::to_string).collect(),
                 "change-multi" => {
-                    self.opts.multi = if a.arg.is_none() {
-                        Some(0)
-                    } else {
-                        arg.trim().parse().ok().filter(|&n: &usize| n > 0).or(None)
-                    };
+                    self.opts.multi = if a.arg.is_none() { Some(0) } else { arg.trim().parse().ok().filter(|&n: &usize| n > 0).or(None) };
                     if arg.trim() == "0" {
                         self.opts.multi = None;
                         self.selected.clear();
@@ -720,14 +635,8 @@ impl App {
                     let cmd = self.expand(&arg);
                     if let Some(t) = term.as_deref_mut() {
                         t.suspend()?;
-                        let tty_in = File::open("/dev/tty")
-                            .map(Stdio::from)
-                            .unwrap_or(Stdio::inherit());
-                        let tty_out = OpenOptions::new()
-                            .write(true)
-                            .open("/dev/tty")
-                            .map(Stdio::from)
-                            .unwrap_or(Stdio::inherit());
+                        let tty_in = File::open("/dev/tty").map(Stdio::from).unwrap_or(Stdio::inherit());
+                        let tty_out = OpenOptions::new().write(true).open("/dev/tty").map(Stdio::from).unwrap_or(Stdio::inherit());
                         let st = self.command(&cmd).stdin(tty_in).stdout(tty_out).status();
                         t.resume()?;
                         if let Err(e) = st {
@@ -737,12 +646,7 @@ impl App {
                 }
                 "execute-silent" => {
                     let cmd = self.expand(&arg);
-                    let st = self
-                        .command(&cmd)
-                        .stdin(Stdio::null())
-                        .stdout(Stdio::null())
-                        .stderr(Stdio::null())
-                        .status();
+                    let st = self.command(&cmd).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).status();
                     if let Err(e) = st {
                         self.toast(format!("cannot run command: {e}"), true);
                     }
@@ -762,18 +666,9 @@ impl App {
                         self.live_query = self.query_string();
                         self.search = true;
                         self.set_query("");
-                        self.toast(
-                            format!(
-                                "filter: the query narrows these results ({}, F4 changes it)",
-                                scope_label(self.scope)
-                            ),
-                            false,
-                        );
+                        self.toast(format!("filter: the query narrows these results ({}, F4 changes it)", scope_label(self.scope)), false);
                     } else {
-                        self.toast(
-                            "not a live source (grep ⇄ filter is for live modes)".into(),
-                            false,
-                        );
+                        self.toast("not a live source (grep ⇄ filter is for live modes)".into(), false);
                     }
                 }
                 "rebind" | "unbind" | "toggle-bind" => {
@@ -832,11 +727,7 @@ impl App {
                         let n = self.hits.len();
                         let mut i = self.cursor;
                         for _ in 0..n {
-                            i = if fwd {
-                                (i + 1) % n.max(1)
-                            } else {
-                                (i + n - 1) % n.max(1)
-                            };
+                            i = if fwd { (i + 1) % n.max(1) } else { (i + n - 1) % n.max(1) };
                             if self.hits.get(i).is_some_and(|x| set.contains(&x)) {
                                 self.cursor = i;
                                 break;
@@ -859,11 +750,7 @@ impl App {
                 }
                 "toggle-track" | "toggle-track-current" => {
                     self.track = !self.track;
-                    self.tracked = if self.track {
-                        self.current_index()
-                    } else {
-                        None
-                    };
+                    self.tracked = if self.track { self.current_index() } else { None };
                 }
                 "prev-history" | "next-history" => {
                     if self.history.is_empty() {
@@ -895,10 +782,7 @@ impl App {
                         Some(m) if m.missing().is_empty() => {
                             return Ok(Some(Outcome::Switch(name, self.query_string())));
                         }
-                        Some(m) => self.toast(
-                            format!("mode `{name}` needs: {}", m.missing().join(", ")),
-                            true,
-                        ),
+                        Some(m) => self.toast(format!("mode `{name}` needs: {}", m.missing().join(", ")), true),
                         None => self.toast(format!("no such mode: {name}"), true),
                     }
                 }
@@ -910,26 +794,15 @@ impl App {
                         self.request();
                         self.toast(format!("filter: {}", scope_label(self.scope)), false);
                     } else {
-                        self.toast(
-                            "the filter scope needs grep results (path:line:text)".into(),
-                            false,
-                        );
+                        self.toast("the filter scope needs grep results (path:line:text)".into(), false);
                     }
                 }
-                "help" => {
-                    self.help = Some(Help {
-                        query: String::new(),
-                        offset: 0,
-                        max_off: std::cell::Cell::new(0),
-                    })
-                }
+                "help" => self.help = Some(Help { query: String::new(), offset: 0, max_off: std::cell::Cell::new(0) }),
                 "ignore" | "bell" => {}
                 "replace-query" => {
                     let t = {
                         let items = self.engine.items.read().unwrap();
-                        self.current_index()
-                            .and_then(|i| items.get(i as usize))
-                            .map(|it| it.display().to_string())
+                        self.current_index().and_then(|i| items.get(i as usize)).map(|it| it.display().to_string())
                     };
                     if let Some(t) = t {
                         self.set_query(&t);
@@ -1004,11 +877,7 @@ impl App {
                     let n = self.hits.len();
                     let mut i = self.cursor;
                     for _ in 0..n {
-                        i = if fwd {
-                            (i + 1) % n.max(1)
-                        } else {
-                            (i + n - 1) % n.max(1)
-                        };
+                        i = if fwd { (i + 1) % n.max(1) } else { (i + n - 1) % n.max(1) };
                         if self.hits.get(i).is_some_and(|x| self.selset.contains(&x)) {
                             self.cursor = i;
                             break;
@@ -1021,11 +890,7 @@ impl App {
                 }
                 n if n.starts_with("bg-transform") => {
                     // run the command off the UI thread; apply its output when it is done
-                    let target = n
-                        .strip_prefix("bg-transform")
-                        .unwrap()
-                        .trim_start_matches('-')
-                        .to_string();
+                    let target = n.strip_prefix("bg-transform").unwrap().trim_start_matches('-').to_string();
                     let cmd = self.expand(&arg);
                     let c = self.command(&cmd);
                     let tx = self.bg_tx.clone();
@@ -1033,26 +898,15 @@ impl App {
                     let g = self.bg_gen;
                     let slot = self.bg_child.clone();
                     std::thread::spawn(move || {
-                        let out = crate::reader::capture(c, &slot)
-                            .map(|o| {
-                                String::from_utf8_lossy(&o)
-                                    .trim_end_matches('\n')
-                                    .to_string()
-                            })
-                            .unwrap_or_default();
+                        let out = crate::reader::capture(c, &slot).map(|o| String::from_utf8_lossy(&o).trim_end_matches('\n').to_string()).unwrap_or_default();
                         let _ = tx.send((g, target, out));
                         let _ = wake.send(());
                     });
                 }
-                n if (n.starts_with("change-") || n.starts_with("transform-"))
-                    && is_text_target(n) =>
-                {
+                n if (n.starts_with("change-") || n.starts_with("transform-")) && is_text_target(n) => {
                     let (target, text) = match n.strip_prefix("change-") {
                         Some(t) => (t.to_string(), arg.clone()),
-                        None => (
-                            n.trim_start_matches("transform-").to_string(),
-                            self.capture(&arg),
-                        ),
+                        None => (n.trim_start_matches("transform-").to_string(), self.capture(&arg)),
                     };
                     self.apply_text(&target, text);
                 }
@@ -1083,11 +937,7 @@ pub(super) fn become_cmd(shell: &[String], cmd: &str) -> Result<i32, String> {
     }
     #[cfg(not(unix))]
     {
-        let st = Command::new(prog)
-            .args(args)
-            .arg(cmd)
-            .status()
-            .map_err(|e| e.to_string())?;
+        let st = Command::new(prog).args(args).arg(cmd).status().map_err(|e| e.to_string())?;
         Ok(st.code().unwrap_or(1))
     }
 }
@@ -1104,37 +954,22 @@ mod editor_tests {
     #[test]
     fn editor_commands_for_several() {
         let t = |p: &str, l| (p.to_string(), l, 1usize);
-        assert_eq!(
-            editor_command_many(None, &[t("a.rs", 0), t("b.rs", 0)]),
-            "nvim 'a.rs' 'b.rs'"
-        );
+        assert_eq!(editor_command_many(None, &[t("a.rs", 0), t("b.rs", 0)]), "nvim 'a.rs' 'b.rs'");
         assert_eq!(editor_command_many(None, &[t("a.rs", 3)]), "nvim +3 'a.rs'");
         let q = editor_command_many(None, &[t("a.rs", 3), t("b.rs", 7)]);
         assert!(q.starts_with("nvim -q "), "{q}");
         // `nvim -q 'FILE' +'call delete(...)'`: the file is the first quoted word (the editor removes it after reading it)
         let path = q.trim_start_matches("nvim -q '").split('\'').next().unwrap();
         assert!(q.contains("call delete("), "{q}");
-        assert_eq!(
-            std::fs::read_to_string(path).unwrap(),
-            "a.rs:3:1:\nb.rs:7:1:\n"
-        );
-        assert_eq!(
-            editor_command_many(Some("code"), &[t("a.rs", 3), t("b.rs", 7)]),
-            "code 'a.rs' 'b.rs'"
-        );
+        assert_eq!(std::fs::read_to_string(path).unwrap(), "a.rs:3:1:\nb.rs:7:1:\n");
+        assert_eq!(editor_command_many(Some("code"), &[t("a.rs", 3), t("b.rs", 7)]), "code 'a.rs' 'b.rs'");
     }
 
     #[test]
     fn editor_commands() {
         assert_eq!(editor_command(None, "a.rs", 12, 3), "nvim +12 'a.rs'");
-        assert_eq!(
-            editor_command(Some("code"), "a.rs", 12, 3),
-            "code --goto 'a.rs':12:3"
-        );
-        assert_eq!(
-            editor_command(Some("hx {file}:{line}:{col}"), "a.rs", 2, 0),
-            "hx 'a.rs':2:1"
-        );
+        assert_eq!(editor_command(Some("code"), "a.rs", 12, 3), "code --goto 'a.rs':12:3");
+        assert_eq!(editor_command(Some("hx {file}:{line}:{col}"), "a.rs", 2, 0), "hx 'a.rs':2:1");
         assert_eq!(editor_command(Some("gedit"), "a b", 0, 0), "gedit 'a b'");
     }
 }

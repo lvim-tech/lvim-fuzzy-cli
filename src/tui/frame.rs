@@ -33,12 +33,7 @@ impl App {
         let t = &self.theme;
         // the current theme's background a step off (it follows a live theme
         // change); the terminal's own for the `terminal` theme, which has none
-        let bg = look
-            .and_then(|l| l.panel.bg)
-            .map(crate::lvim::shade)
-            .or(self.popup_bg)
-            .or(t.get(Slot::Bg).bg.map(crate::lvim::shade))
-            .or(Some(Color::Reset));
+        let bg = look.and_then(|l| l.panel.bg).map(crate::lvim::shade).or(self.popup_bg).or(t.get(Slot::Bg).bg.map(crate::lvim::shade)).or(Some(Color::Reset));
         let (fg, border, title) = match look {
             Some(l) => (l.popup, l.popup_border, l.title),
             None => (t.get(Slot::Fg), t.get(Slot::Border), t.get(Slot::Label)),
@@ -48,20 +43,10 @@ impl App {
             None => t.get(Slot::CurFg),
         };
         let cursor_bg = match (sel.fg, bg) {
-            (Some(f @ Color::Rgb { .. }), Some(b @ Color::Rgb { .. })) => {
-                Some(crate::lvim::blend(f, b, 0.22))
-            }
+            (Some(f @ Color::Rgb { .. }), Some(b @ Color::Rgb { .. })) => Some(crate::lvim::blend(f, b, 0.22)),
             _ => sel.bg.or(t.get(Slot::CurBg).bg),
         };
-        PopupStyle {
-            panel: Style { bg, ..fg },
-            border: Style { bg, ..border },
-            title: Style { bg, ..title },
-            cursor: Style {
-                bg: cursor_bg,
-                ..sel
-            },
-        }
+        PopupStyle { panel: Style { bg, ..fg }, border: Style { bg, ..border }, title: Style { bg, ..title }, cursor: Style { bg: cursor_bg, ..sel } }
     }
 
     /// The border's thickness on each side: (top, right, bottom, left).
@@ -80,23 +65,12 @@ impl App {
 
     /// Fill `r`, draw the border and the title (centred on the top border, or
     /// on the first row without one); returns the content area.
-    pub(super) fn popup_frame(
-        &self,
-        cv: &mut Canvas,
-        r: Rect,
-        title: Option<&str>,
-        st: &PopupStyle,
-    ) -> Rect {
+    pub(super) fn popup_frame(&self, cv: &mut Canvas, r: Rect, title: Option<&str>, st: &PopupStyle) -> Rect {
         cv.fill(r, st.panel);
         let (t, rt, b, l) = self.popup_sides();
         let chars: [&str; 8] = std::array::from_fn(|i| self.opts.popup_border[i].as_str());
         cv.border(r, &chars, [t > 0, rt > 0, b > 0, l > 0], st.border);
-        let mut inner = Rect {
-            x: r.x + l + 1,
-            y: r.y + t,
-            w: r.w.saturating_sub(l + rt + 2),
-            h: r.h.saturating_sub(t + b),
-        };
+        let mut inner = Rect { x: r.x + l + 1, y: r.y + t, w: r.w.saturating_sub(l + rt + 2), h: r.h.saturating_sub(t + b) };
         if let Some(title) = title.filter(|s| !s.is_empty()) {
             if t == 0 {
                 // no top border: the title takes the first row

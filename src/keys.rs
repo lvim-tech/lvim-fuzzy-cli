@@ -12,10 +12,7 @@ pub struct Action {
 
 impl Action {
     fn new(name: &str) -> Action {
-        Action {
-            name: name.to_string(),
-            arg: None,
-        }
+        Action { name: name.to_string(), arg: None }
     }
 }
 
@@ -189,11 +186,7 @@ pub const ACTIONS: &[&str] = &[
 ];
 
 fn action_known(name: &str, has_arg: bool) -> bool {
-    if has_arg {
-        ACTIONS.iter().any(|a| a.strip_suffix('(') == Some(name))
-    } else {
-        ACTIONS.contains(&name)
-    }
+    if has_arg { ACTIONS.iter().any(|a| a.strip_suffix('(') == Some(name)) } else { ACTIONS.contains(&name) }
 }
 
 /// Canonical key / event names accepted in `--bind` and `--expect`.
@@ -209,10 +202,8 @@ pub fn canonical_key(s: &str) -> Result<String, String> {
         "pgdn" => "page-down".to_string(),
         "ctrl-[" => "esc".to_string(),
         "ctrl-alt-h" => "ctrl-alt-bspace".to_string(),
-        "change" | "start" | "load" | "focus" | "result" | "resize" | "one" | "zero" | "multi"
-        | "backward-eof" | "jump" | "jump-cancel" | "click-header" | "click-footer" => {
-            lower.clone()
-        }
+        "change" | "start" | "load" | "focus" | "result" | "resize" | "one" | "zero" | "multi" | "backward-eof" | "jump" | "jump-cancel" | "click-header"
+        | "click-footer" => lower.clone(),
         _ => {
             if s.chars().count() == 1 {
                 return Ok(s.to_string());
@@ -344,11 +335,7 @@ pub fn key_name(e: &KeyEvent) -> Option<String> {
                 let base = match c {
                     ' ' => "space".to_string(),
                     'm' => {
-                        return Some(if alt {
-                            "alt-enter".into()
-                        } else {
-                            "enter".into()
-                        });
+                        return Some(if alt { "alt-enter".into() } else { "enter".into() });
                     }
                     'h' if !alt => return Some("bspace".into()),
                     // Ctrl-i arrives as a key of its own only where the terminal tells it from Tab (the kitty keyboard
@@ -362,17 +349,9 @@ pub fn key_name(e: &KeyEvent) -> Option<String> {
                     '7' => "/".to_string(),
                     c => c.to_string(),
                 };
-                if alt {
-                    format!("ctrl-alt-{base}")
-                } else {
-                    format!("ctrl-{base}")
-                }
+                if alt { format!("ctrl-alt-{base}") } else { format!("ctrl-{base}") }
             } else if alt {
-                if c == ' ' {
-                    "alt-space".into()
-                } else {
-                    format!("alt-{c}")
-                }
+                if c == ' ' { "alt-space".into() } else { format!("alt-{c}") }
             } else if c == ' ' {
                 "space".into()
             } else {
@@ -498,9 +477,7 @@ pub fn parse_binds(spec: &str) -> Result<Vec<(String, Vec<Action>)>, String> {
         let mut actions = Vec::new();
         loop {
             let ns = i;
-            while i < chars.len()
-                && (chars[i].is_ascii_alphanumeric() || matches!(chars[i], '-' | '+' | '/'))
-            {
+            while i < chars.len() && (chars[i].is_ascii_alphanumeric() || matches!(chars[i], '-' | '+' | '/')) {
                 // `toggle+down`, `toggle+up`, `delete-char/eof` are single names
                 if chars[i] == '+' {
                     let name: String = chars[ns..i].iter().collect();
@@ -652,20 +629,13 @@ mod tests {
         assert_eq!(key_name(&k('5')).as_deref(), Some("ctrl-]"));
         assert_eq!(key_name(&k('4')).as_deref(), Some("ctrl-\\"));
         assert_eq!(key_name(&k(']')).as_deref(), Some("ctrl-]"));
-        assert_eq!(
-            default_keymap().get("ctrl-]").map(|a| a[0].name.as_str()),
-            Some("toggle-preview-focus")
-        );
-        assert_eq!(
-            default_keymap().get("f4").map(|a| a[0].name.as_str()),
-            Some("toggle-scope")
-        );
+        assert_eq!(default_keymap().get("ctrl-]").map(|a| a[0].name.as_str()), Some("toggle-preview-focus"));
+        assert_eq!(default_keymap().get("f4").map(|a| a[0].name.as_str()), Some("toggle-scope"));
     }
 
     #[test]
     fn binds() {
-        let b = parse_binds("ctrl-a:select-all+accept,alt-x:execute[echo {}],f1:reload:ls -l, x")
-            .unwrap();
+        let b = parse_binds("ctrl-a:select-all+accept,alt-x:execute[echo {}],f1:reload:ls -l, x").unwrap();
         assert_eq!(b[0].0, "ctrl-a");
         assert_eq!(b[0].1.len(), 2);
         assert_eq!(b[1].1[0].arg.as_deref(), Some("echo {}"));

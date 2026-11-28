@@ -6,10 +6,10 @@ pub use lvim_fuzzy_plugin::{fields, placeholder};
 mod doctor;
 mod engine;
 mod help;
-mod look_state;
 mod item;
 mod keys;
 mod listen;
+mod look_state;
 mod lvim;
 // the lvim look, shared with lvim-commander (lvim-fuzzy-ui); `crate::theme` etc. keep working
 pub use lvim_fuzzy_ui::{ansi, canvas, filepreview, icons, nvim, pool, syntax, termcolors, theme};
@@ -59,10 +59,7 @@ pub fn shell_command(opts: &Options) -> Vec<String> {
     if let Some(ws) = &opts.with_shell {
         return options::shell_words(ws).unwrap_or_else(|_| vec!["sh".into(), "-c".into()]);
     }
-    let sh = std::env::var("SHELL")
-        .ok()
-        .filter(|s| !s.is_empty())
-        .unwrap_or_else(|| "sh".into());
+    let sh = std::env::var("SHELL").ok().filter(|s| !s.is_empty()).unwrap_or_else(|| "sh".into());
     vec![sh, "-c".into()]
 }
 
@@ -80,11 +77,7 @@ pub fn match_settings(opts: &Options) -> MatchSettings {
         sort: opts.sort,
         tac: opts.tac,
         tiebreak: opts.tiebreaks(),
-        scope: opts
-            .scope
-            .as_deref()
-            .and_then(engine::Scope::parse)
-            .unwrap_or(engine::Scope::All),
+        scope: opts.scope.as_deref().and_then(engine::Scope::parse).unwrap_or(engine::Scope::All),
     }
 }
 
@@ -93,9 +86,7 @@ pub fn start_source(opts: &Options, feed: Feed) {
     let sep = if opts.read0 { 0u8 } else { b'\n' };
     let stdin_tty = std::io::stdin().is_terminal();
     let shell = shell_command(opts);
-    let default_cmd = std::env::var("LVIM_FUZZY_DEFAULT_COMMAND")
-        .ok()
-        .filter(|s| !s.is_empty());
+    let default_cmd = std::env::var("LVIM_FUZZY_DEFAULT_COMMAND").ok().filter(|s| !s.is_empty());
     let walker = opts.walker.clone();
     let roots = opts.walker_root.clone();
     let skip = opts.walker_skip.clone();
@@ -199,9 +190,7 @@ pub fn find_mode(name: &str) -> Option<&'static modes::Mode> {
 
 /// This program, for re-running itself (mode switches, the mode list).
 pub fn self_exe() -> String {
-    std::env::current_exe()
-        .map(|p| p.display().to_string())
-        .unwrap_or_else(|_| "lvim-fuzzy-cli".into())
+    std::env::current_exe().map(|p| p.display().to_string()).unwrap_or_else(|_| "lvim-fuzzy-cli".into())
 }
 
 /// `--modes-json`: every mode (the built-in ones and the config's) as a JSON array, for a front end that lists them (the Neovim picker).
@@ -235,11 +224,7 @@ fn modes_json() -> i32 {
 fn list_modes() -> i32 {
     for m in all_modes() {
         let missing = m.missing();
-        let note = if missing.is_empty() {
-            String::new()
-        } else {
-            format!("  (needs {})", missing.join(", "))
-        };
+        let note = if missing.is_empty() { String::new() } else { format!("  (needs {})", missing.join(", ")) };
         let kind = if m.builtin { "" } else { "  [user]" };
         println!("{}\t{}{}{}", m.name, m.description, kind, note);
     }
@@ -265,11 +250,7 @@ fn complete_list(kind: &str, opt: Option<&str>) -> i32 {
                 println!("{o}");
             }
         }
-        "values" => match opt
-            .unwrap_or("")
-            .trim_start_matches('-')
-            .trim_end_matches('=')
-        {
+        "values" => match opt.unwrap_or("").trim_start_matches('-').trim_end_matches('=') {
             "theme" => {
                 println!("terminal");
                 let mut names = Vec::new();
@@ -323,9 +304,7 @@ fn describe_mode(name: &str) -> i32 {
         println!("search:   the command re-runs with the query on every change");
     }
     if m.pattern {
-        println!(
-            "search:   the command runs once for the starting query; typing filters the results"
-        );
+        println!("search:   the command runs once for the starting query; typing filters the results");
     }
     if let Some(p) = &m.preview {
         println!("preview:  {p}");
@@ -359,9 +338,7 @@ fn real_main(argv_in: &[String]) -> Result<i32, String> {
     // doctor reports a broken config instead of stopping on it
     // the Material icons into the shared place (~/.local/share/lvim-icons/material), when missing or older
     if argv.first().map(String::as_str) == Some("--install-icons") {
-        let dir = lvim_fuzzy_ui::iconimg::shared_dir()
-            .map(|d| d.display().to_string())
-            .unwrap_or_default();
+        let dir = lvim_fuzzy_ui::iconimg::shared_dir().map(|d| d.display().to_string()).unwrap_or_default();
         return match lvim_fuzzy_ui::iconimg::install_shared() {
             Ok(lvim_fuzzy_ui::iconimg::Installed::Wrote(v)) => {
                 println!("icons: Material {v} installed in {dir}");
@@ -401,20 +378,14 @@ fn real_main(argv_in: &[String]) -> Result<i32, String> {
         return Ok(plugin_list_cmd("lvim-fuzzy-plugin-preview", &argv[2..]));
     }
 
-    if matches!(
-        argv.first().map(String::as_str),
-        Some("--list-modes" | "--modes-json" | "--describe-mode" | "--complete-list" | "config")
-    ) {
+    if matches!(argv.first().map(String::as_str), Some("--list-modes" | "--modes-json" | "--describe-mode" | "--complete-list" | "config")) {
         quiet_on_sigpipe();
     }
     match argv.first().map(String::as_str) {
         Some("--list-modes") => return Ok(list_modes()),
         Some("--modes-json") => return Ok(modes_json()),
         Some("--complete-list") => {
-            return Ok(complete_list(
-                argv.get(1).map(String::as_str).unwrap_or(""),
-                argv.get(2).map(String::as_str),
-            ));
+            return Ok(complete_list(argv.get(1).map(String::as_str).unwrap_or(""), argv.get(2).map(String::as_str)));
         }
         Some("--describe-mode") => {
             return Ok(describe_mode(argv.get(1).map(String::as_str).unwrap_or("")));
@@ -426,10 +397,7 @@ fn real_main(argv_in: &[String]) -> Result<i32, String> {
     let mut rest: Vec<String> = argv.to_vec();
     let mut mode: Option<&'static modes::Mode> = None;
     let mut query_words: Vec<String> = Vec::new();
-    if let Some(first) = argv
-        .first()
-        .filter(|a| !a.starts_with('-') && !a.starts_with('+'))
-    {
+    if let Some(first) = argv.first().filter(|a| !a.starts_with('-') && !a.starts_with('+')) {
         rest.remove(0);
         match first.as_str() {
             "config" => {
@@ -446,12 +414,7 @@ fn real_main(argv_in: &[String]) -> Result<i32, String> {
                             Some(p) => {
                                 println!("{}: OK ({} user mode(s))", p.display(), cfg.modes.len())
                             }
-                            None => println!(
-                                "no config file ({})",
-                                config::path(None)
-                                    .map(|p| p.display().to_string())
-                                    .unwrap_or_default()
-                            ),
+                            None => println!("no config file ({})", config::path(None).map(|p| p.display().to_string()).unwrap_or_default()),
                         }
                         0
                     }
@@ -491,10 +454,7 @@ fn real_main(argv_in: &[String]) -> Result<i32, String> {
             }
             "mode" | "modes" => {
                 let exe = placeholder::quote(&self_exe());
-                let pass: String = rest
-                    .iter()
-                    .map(|a| format!(" {}", placeholder::quote(a)))
-                    .collect();
+                let pass: String = rest.iter().map(|a| format!(" {}", placeholder::quote(a))).collect();
                 let mut a = vec![
                     "--title=Modes".to_string(),
                     "--mode-name=mode".to_string(),
@@ -512,9 +472,7 @@ fn real_main(argv_in: &[String]) -> Result<i32, String> {
             name => match find_mode(name) {
                 Some(m) => mode = Some(m),
                 None => {
-                    return Err(format!(
-                        "unknown mode or subcommand: {name} (`lvim-fuzzy-cli mode` lists the modes)"
-                    ));
+                    return Err(format!("unknown mode or subcommand: {name} (`lvim-fuzzy-cli mode` lists the modes)"));
                 }
             },
         }
@@ -526,9 +484,7 @@ fn real_main(argv_in: &[String]) -> Result<i32, String> {
     }
     // `--mode NAME` works too
     if mode.is_none()
-        && let Some(i) = rest
-            .iter()
-            .position(|a| a == "--mode" || a.starts_with("--mode="))
+        && let Some(i) = rest.iter().position(|a| a == "--mode" || a.starts_with("--mode="))
     {
         let name = if let Some(v) = rest[i].strip_prefix("--mode=") {
             let v = v.to_string();
@@ -536,11 +492,7 @@ fn real_main(argv_in: &[String]) -> Result<i32, String> {
             v
         } else {
             rest.remove(i);
-            if i < rest.len() {
-                rest.remove(i)
-            } else {
-                String::new()
-            }
+            if i < rest.len() { rest.remove(i) } else { String::new() }
         };
         mode = Some(find_mode(&name).ok_or_else(|| format!("unknown mode: {name}"))?);
     }
@@ -611,11 +563,7 @@ fn config_flag(argv: &[String]) -> Option<String> {
 }
 
 /// Parse config + environment + `args` (in that order) and run.
-fn run_with(
-    cfg: &config::Config,
-    args: Vec<String>,
-    passthrough: Vec<String>,
-) -> Result<i32, String> {
+fn run_with(cfg: &config::Config, args: Vec<String>, passthrough: Vec<String>) -> Result<i32, String> {
     let _ = PASSTHROUGH.set(passthrough);
     // theme: --theme beats $LVIM_FUZZY_THEME beats the config's `theme`
     let mut all = cfg.args.clone();
@@ -649,18 +597,10 @@ fn run_with(
     }
     if opts.bind_help {
         // the keys and actions --bind understands
-        println!(
-            "Keys: ctrl-[a-z], alt-[key], ctrl-alt-[a-z], f1..f12, enter, space, bspace, tab, shift-tab, esc,"
-        );
-        println!(
-            "      del, insert, up, down, left, right, home, end, page-up, page-down, shift-/ctrl-/alt- arrows,"
-        );
-        println!(
-            "      left-click, right-click, double-click, scroll-up, scroll-down, preview-scroll-up/down, any char"
-        );
-        println!(
-            "Events: start, load, change, focus, result, resize, one, zero, multi, backward-eof, jump, jump-cancel"
-        );
+        println!("Keys: ctrl-[a-z], alt-[key], ctrl-alt-[a-z], f1..f12, enter, space, bspace, tab, shift-tab, esc,");
+        println!("      del, insert, up, down, left, right, home, end, page-up, page-down, shift-/ctrl-/alt- arrows,");
+        println!("      left-click, right-click, double-click, scroll-up, scroll-down, preview-scroll-up/down, any char");
+        println!("Events: start, load, change, focus, result, resize, one, zero, multi, backward-eof, jump, jump-cancel");
         println!();
         println!("Actions:");
         for a in keys::ACTIONS {
@@ -750,12 +690,7 @@ fn strip_popup(argv: &[String]) -> Vec<String> {
 }
 
 pub fn builder(opts: &Options) -> ItemBuilder {
-    ItemBuilder {
-        delimiter: opts.delimiter.clone(),
-        with_nth: opts.with_nth.clone(),
-        nth: opts.nth.clone(),
-        ansi: opts.ansi,
-    }
+    ItemBuilder { delimiter: opts.delimiter.clone(), with_nth: opts.with_nth.clone(), nth: opts.nth.clone(), ansi: opts.ansi }
 }
 
 /// `--filter`: print the matches for the query and exit.
@@ -770,46 +705,25 @@ fn build_line(b: &item::ItemBuilder, index: u32, rec: &[u8], sep: u8) -> (item::
 
 /// A CR before the newline is not part of the record (the finder's view).
 fn strip_cr(rec: &[u8], sep: u8) -> &[u8] {
-    if sep == b'\n' && rec.last() == Some(&b'\r') {
-        &rec[..rec.len() - 1]
-    } else {
-        rec
-    }
+    if sep == b'\n' && rec.last() == Some(&b'\r') { &rec[..rec.len() - 1] } else { rec }
 }
 
 /// Items and their store for records `bounds` of `data`, numbered from
 /// `base`, on every core. Plain items (no --with-nth / --nth / --ansi) of
 /// valid UTF-8 hold no text: the store takes the bytes straight from `data`.
-fn build_part(
-    b: &item::ItemBuilder,
-    base: usize,
-    bounds: &[(usize, usize)],
-    data: &[u8],
-    sep: u8,
-) -> item::Part {
+fn build_part(b: &item::ItemBuilder, base: usize, bounds: &[(usize, usize)], data: &[u8], sep: u8) -> item::Part {
     use rayon::prelude::*;
     let mut part = item::Part::new();
     let span = bounds.first().map_or(0, |f| f.0)..bounds.last().map_or(0, |l| l.1);
     if b.plain() && std::str::from_utf8(&data[span]).is_ok() {
         // SAFETY: the whole span of these records is valid UTF-8 (checked
         // above), and a record boundary (a separator byte) is a char boundary.
-        let texts: Vec<&str> = bounds
-            .par_iter()
-            .map(|&(a, z)| unsafe { std::str::from_utf8_unchecked(strip_cr(&data[a..z], sep)) })
-            .collect();
-        part.items = texts
-            .par_iter()
-            .enumerate()
-            .map(|(i, t)| item::Item::plain((base + i) as u32, t))
-            .collect();
+        let texts: Vec<&str> = bounds.par_iter().map(|&(a, z)| unsafe { std::str::from_utf8_unchecked(strip_cr(&data[a..z], sep)) }).collect();
+        part.items = texts.par_iter().enumerate().map(|(i, t)| item::Item::plain((base + i) as u32, t)).collect();
         part.store.extend_par(&texts);
         return part;
     }
-    let built: Vec<(item::Item, String)> = bounds
-        .par_iter()
-        .enumerate()
-        .map(|(i, &(a, z))| build_line(b, (base + i) as u32, &data[a..z], sep))
-        .collect();
+    let built: Vec<(item::Item, String)> = bounds.par_iter().enumerate().map(|(i, &(a, z))| build_line(b, (base + i) as u32, &data[a..z], sep)).collect();
     let texts: Vec<&str> = built.iter().map(|(_, t)| t.as_str()).collect();
     part.store.extend_par(&texts);
     drop(texts);
@@ -829,8 +743,7 @@ impl Input {
         let fd = stdin.as_raw_fd();
         // SAFETY: fstat on our own stdin into a zeroed struct.
         let mut st: libc::stat = unsafe { std::mem::zeroed() };
-        let is_file = unsafe { libc::fstat(fd, &mut st) } == 0
-            && (st.st_mode & libc::S_IFMT) == libc::S_IFREG;
+        let is_file = unsafe { libc::fstat(fd, &mut st) } == 0 && (st.st_mode & libc::S_IFMT) == libc::S_IFREG;
         if is_file {
             // from the current offset (stdin may have been read from already)
             // SAFETY: lseek on our own fd.
@@ -839,26 +752,13 @@ impl Input {
             if off == 0 && len > 0 {
                 // SAFETY: a private read-only mapping of the whole file; it is
                 // never unmapped (the process ends after --filter).
-                let p = unsafe {
-                    libc::mmap(
-                        std::ptr::null_mut(),
-                        len,
-                        libc::PROT_READ,
-                        libc::MAP_PRIVATE,
-                        fd,
-                        0,
-                    )
-                };
+                let p = unsafe { libc::mmap(std::ptr::null_mut(), len, libc::PROT_READ, libc::MAP_PRIVATE, fd, 0) };
                 if p != libc::MAP_FAILED {
                     return Ok(Input::Mapped(p as *const u8, len));
                 }
             }
         }
-        let mut v = Vec::with_capacity(if is_file {
-            st.st_size as usize + 1
-        } else {
-            1 << 22
-        });
+        let mut v = Vec::with_capacity(if is_file { st.st_size as usize + 1 } else { 1 << 22 });
         std::io::Read::read_to_end(&mut stdin.lock(), &mut v)?;
         Ok(Input::Owned(v))
     }
@@ -869,8 +769,7 @@ impl Input {
         let fd = stdin.as_raw_fd();
         // SAFETY: fstat on our own stdin into a zeroed struct.
         let mut st: libc::stat = unsafe { std::mem::zeroed() };
-        let is_file = unsafe { libc::fstat(fd, &mut st) } == 0
-            && (st.st_mode & libc::S_IFMT) == libc::S_IFREG;
+        let is_file = unsafe { libc::fstat(fd, &mut st) } == 0 && (st.st_mode & libc::S_IFMT) == libc::S_IFREG;
         if !is_file || st.st_size == 0 {
             return Err(std::io::Error::other("not a regular file"));
         }
@@ -971,16 +870,9 @@ fn filter(opts: &Options) -> Result<i32, String> {
         header = 0;
         // the usual case (the match target is the line itself, valid UTF-8):
         // no items at all, the lines go straight into the search store
-        if plain_filter(opts)
-            && blocks
-                .par_iter()
-                .all(|&(a, z)| std::str::from_utf8(&data[a..z]).is_ok())
-        {
+        if plain_filter(opts) && blocks.par_iter().all(|&(a, z)| std::str::from_utf8(&data[a..z]).is_ok()) {
             // SAFETY: every block (so every record in it) was checked above.
-            let texts: Vec<&str> = bounds[skip..]
-                .par_iter()
-                .map(|&(a, z)| unsafe { std::str::from_utf8_unchecked(&data[a..z]) })
-                .collect();
+            let texts: Vec<&str> = bounds[skip..].par_iter().map(|&(a, z)| unsafe { std::str::from_utf8_unchecked(&data[a..z]) }).collect();
             tui::stage("filter: utf-8 checked, texts");
             let code = filter_lines(opts, &texts);
             std::mem::forget(texts);
@@ -1007,16 +899,7 @@ fn filter(opts: &Options) -> Result<i32, String> {
     };
     let (tx, rx) = channel();
     if !direct {
-        start_source(
-            opts,
-            Feed {
-                tx,
-                epoch: 0,
-                build: None,
-                child: None,
-                wake: None,
-            },
-        );
+        start_source(opts, Feed { tx, epoch: 0, build: None, child: None, wake: None });
     } else {
         drop(tx);
     }
@@ -1045,11 +928,7 @@ fn filter(opts: &Options) -> Result<i32, String> {
     }
     if !direct {
         // other sources: build what the reader sent, on every core
-        built = lines
-            .into_par_iter()
-            .enumerate()
-            .map(|(i, l)| b.build(i as u32, l))
-            .collect();
+        built = lines.into_par_iter().enumerate().map(|(i, l)| b.build(i as u32, l)).collect();
     }
     // the items and their store (the match targets)
     let mut items = item::Items::default();
@@ -1154,7 +1033,10 @@ fn plugin_list_cmd(plugin: &str, args: &[String]) -> i32 {
     let (wake, _rx) = std::sync::mpsc::channel();
     let pl = plugin_host(&host, &own, wake);
     if pl.host().def(plugin).is_none() {
-        eprintln!("lvim-fuzzy-cli: the plugin `{plugin}` is not installed for {host} (looked in {})", plugin_roots().iter().map(|p| p.display().to_string()).collect::<Vec<_>>().join(", "));
+        eprintln!(
+            "lvim-fuzzy-cli: the plugin `{plugin}` is not installed for {host} (looked in {})",
+            plugin_roots().iter().map(|p| p.display().to_string()).collect::<Vec<_>>().join(", ")
+        );
         return 1;
     }
     println!("{plugin} — for {host}");

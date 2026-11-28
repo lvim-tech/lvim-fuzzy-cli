@@ -7,17 +7,11 @@ use crate::item::ItemView;
 fn category(action: &str) -> (u8, &'static str) {
     let a = action.split(['(', '+']).next().unwrap_or(action);
     match a {
-        "accept"
-        | "accept-non-empty"
-        | "accept-or-print-query"
-        | "abort"
-        | "cancel"
-        | "become"
-        | "print-query" => (0, "Accept / quit"),
-        "up" | "down" | "first" | "last" | "page-up" | "page-down" | "half-page-up"
-        | "half-page-down" | "pos" | "offset-up" | "offset-down" | "jump" => (1, "Move"),
-        "toggle" | "select" | "deselect" | "select-all" | "deselect-all" | "toggle-all"
-        | "clear-selection" | "toggle-in" | "toggle-out" => (2, "Select"),
+        "accept" | "accept-non-empty" | "accept-or-print-query" | "abort" | "cancel" | "become" | "print-query" => (0, "Accept / quit"),
+        "up" | "down" | "first" | "last" | "page-up" | "page-down" | "half-page-up" | "half-page-down" | "pos" | "offset-up" | "offset-down" | "jump" => {
+            (1, "Move")
+        }
+        "toggle" | "select" | "deselect" | "select-all" | "deselect-all" | "toggle-all" | "clear-selection" | "toggle-in" | "toggle-out" => (2, "Select"),
         a if a.starts_with("preview") || a.ends_with("preview") => (4, "Preview"),
         "beginning-of-line"
         | "end-of-line"
@@ -42,22 +36,13 @@ fn category(action: &str) -> (u8, &'static str) {
 /// `rect` shrunk by a --margin spec ([t, r, b, l], N or N%).
 pub(super) fn inset(rect: Rect, spec: &[(u16, bool); 4]) -> Rect {
     let v = |(n, pct): (u16, bool), total: u16| {
-        if pct {
-            (total as u32 * n as u32 / 100) as u16
-        } else {
-            n
-        }
+        if pct { (total as u32 * n as u32 / 100) as u16 } else { n }
     };
     let t = v(spec[0], rect.h);
     let r = v(spec[1], rect.w);
     let b = v(spec[2], rect.h);
     let l = v(spec[3], rect.w);
-    Rect {
-        x: rect.x + l,
-        y: rect.y + t,
-        w: rect.w.saturating_sub(l + r),
-        h: rect.h.saturating_sub(t + b),
-    }
+    Rect { x: rect.x + l, y: rect.y + t, w: rect.w.saturating_sub(l + r), h: rect.h.saturating_sub(t + b) }
 }
 
 impl App {
@@ -74,25 +59,16 @@ impl App {
             (Some((_, ts)), Scope::Line) => {
                 let d = it.display();
                 let off = d[..ts as usize].chars().count();
-                p.highlights(&d[ts as usize..])
-                    .map(|v| v.into_iter().map(|x| x + off).collect())
-                    .unwrap_or_default()
+                p.highlights(&d[ts as usize..]).map(|v| v.into_iter().map(|x| x + off).collect()).unwrap_or_default()
             }
-            (Some((pe, _)), Scope::Path) => p
-                .highlights(&it.display()[..pe as usize])
-                .unwrap_or_default(),
+            (Some((pe, _)), Scope::Path) => p.highlights(&it.display()[..pe as usize]).unwrap_or_default(),
             // the file matched somewhere: mark the query in the row too, when it is there
             (Some(_), Scope::File) => {
                 let mut cfg = crate::match_settings(&self.opts).cfg;
                 cfg.exact = true;
-                Pattern::parse(&self.highlight_query(), &cfg)
-                    .highlights(it.display())
-                    .unwrap_or_default()
+                Pattern::parse(&self.highlight_query(), &cfg).highlights(it.display()).unwrap_or_default()
             }
-            _ => p
-                .highlights(it.target())
-                .map(|pos| it.map_positions(&pos))
-                .unwrap_or_default(),
+            _ => p.highlights(it.target()).map(|pos| it.map_positions(&pos)).unwrap_or_default(),
         }
     }
 
@@ -100,21 +76,7 @@ impl App {
         let mut v: Vec<(u8, String, String, String)> = self
             .keymap
             .iter()
-            .filter(|(k, _)| {
-                !matches!(
-                    k.as_str(),
-                    "start"
-                        | "load"
-                        | "change"
-                        | "focus"
-                        | "result"
-                        | "resize"
-                        | "one"
-                        | "zero"
-                        | "multi"
-                        | "backward-eof"
-                )
-            })
+            .filter(|(k, _)| !matches!(k.as_str(), "start" | "load" | "change" | "focus" | "result" | "resize" | "one" | "zero" | "multi" | "backward-eof"))
             .map(|(k, acts)| {
                 let desc = acts
                     .iter()
@@ -138,9 +100,7 @@ impl App {
             "esc" | "f1" | "ctrl-c" | "ctrl-g" | "ctrl-q" => self.help = None,
             "up" | "ctrl-p" | "ctrl-k" | "scroll-up" => h.offset = h.offset.saturating_sub(1),
             // never past the last screen, or `up` would first have to undo the overshoot
-            "down" | "ctrl-n" | "ctrl-j" | "scroll-down" => {
-                h.offset = (h.offset + 1).min(h.max_off.get())
-            }
+            "down" | "ctrl-n" | "ctrl-j" | "scroll-down" => h.offset = (h.offset + 1).min(h.max_off.get()),
             "page-up" => h.offset = h.offset.saturating_sub(10),
             "page-down" => h.offset = (h.offset + 10).min(h.max_off.get()),
             "home" => h.offset = 0,
@@ -196,19 +156,10 @@ impl App {
         let inner_w = lines.iter().map(|l| str_width(l)).max().unwrap_or(0) as u16;
         let (bw, bh) = self.popup_outer(inner_w + mw, lines.len() as u16);
         let (bw, bh) = (bw.min(area.w), bh.min(area.h));
-        let r = Rect {
-            x: area.x + area.w.saturating_sub(bw + 1),
-            y: area.y,
-            w: bw,
-            h: bh,
-        };
+        let r = Rect { x: area.x + area.w.saturating_sub(bw + 1), y: area.y, w: bw, h: bh };
         let inner = self.popup_frame(cv, r, None, &st);
         let bg = st.panel.bg;
-        let accent = if t.error {
-            th.get(Slot::Pointer)
-        } else {
-            th.get(Slot::Info)
-        };
+        let accent = if t.error { th.get(Slot::Pointer) } else { th.get(Slot::Info) };
         let limit = inner.x + inner.w;
         cv.put(inner.x, inner.y, mark, Style { bg, ..accent }, limit);
         for (i, l) in lines.iter().enumerate().take(inner.h as usize) {
@@ -223,21 +174,11 @@ impl App {
         let all = self.help_lines();
         let rows: Vec<&(String, String, String)> = all
             .iter()
-            .filter(|(c, k, d)| {
-                q.is_empty()
-                    || k.to_lowercase().contains(&q)
-                    || d.to_lowercase().contains(&q)
-                    || c.to_lowercase().contains(&q)
-            })
+            .filter(|(c, k, d)| q.is_empty() || k.to_lowercase().contains(&q) || d.to_lowercase().contains(&q) || c.to_lowercase().contains(&q))
             .collect();
         let w = area.w.saturating_sub(4).min(84).max(20.min(area.w));
         let hgt = area.h.saturating_sub(2).max(3.min(area.h));
-        let r = Rect {
-            x: area.x + (area.w - w) / 2,
-            y: area.y + (area.h - hgt) / 2,
-            w,
-            h: hgt,
-        };
+        let r = Rect { x: area.x + (area.w - w) / 2, y: area.y + (area.h - hgt) / 2, w, h: hgt };
         let st = self.popup_style(None);
         let panel_bg = st.panel.bg;
         let inner = self.popup_frame(cv, r, Some("Keys · lvim-fuzzy-cli"), &st);
@@ -246,67 +187,17 @@ impl App {
         }
         let limit = inner.x + inner.w;
         // search line
-        let mut cx = cv.put(
-            inner.x,
-            inner.y,
-            "/ ",
-            Style {
-                bg: panel_bg,
-                ..th.get(Slot::Prompt)
-            },
-            limit,
-        );
+        let mut cx = cv.put(inner.x, inner.y, "/ ", Style { bg: panel_bg, ..th.get(Slot::Prompt) }, limit);
         if h.query.is_empty() {
-            cv.put(
-                cx,
-                inner.y,
-                "type to filter keys and actions",
-                Style {
-                    bg: panel_bg,
-                    ..th.get(Slot::Ghost)
-                },
-                limit,
-            );
+            cv.put(cx, inner.y, "type to filter keys and actions", Style { bg: panel_bg, ..th.get(Slot::Ghost) }, limit);
         } else {
-            cx = cv.put(
-                cx,
-                inner.y,
-                &h.query,
-                Style {
-                    bg: panel_bg,
-                    ..th.get(Slot::Query)
-                },
-                limit,
-            );
-            cv.put(
-                cx,
-                inner.y,
-                "▏",
-                Style {
-                    bg: panel_bg,
-                    ..th.get(Slot::Pointer)
-                },
-                limit,
-            );
+            cx = cv.put(cx, inner.y, &h.query, Style { bg: panel_bg, ..th.get(Slot::Query) }, limit);
+            cv.put(cx, inner.y, "▏", Style { bg: panel_bg, ..th.get(Slot::Pointer) }, limit);
         }
         let count = format!("{} keys", rows.len());
-        cv.put(
-            limit.saturating_sub(str_width(&count) as u16),
-            inner.y,
-            &count,
-            Style {
-                bg: panel_bg,
-                ..th.get(Slot::Info)
-            },
-            limit,
-        );
+        cv.put(limit.saturating_sub(str_width(&count) as u16), inner.y, &count, Style { bg: panel_bg, ..th.get(Slot::Info) }, limit);
         let body_h = inner.h.saturating_sub(3) as usize;
-        let key_w = rows
-            .iter()
-            .map(|r| str_width(&r.1))
-            .max()
-            .unwrap_or(0)
-            .min(22) as u16;
+        let key_w = rows.iter().map(|r| str_width(&r.1)).max().unwrap_or(0).min(22) as u16;
         // render with category headings
         type Row<'a> = (Option<String>, Option<&'a (String, String, String)>);
         let mut lines: Vec<Row> = Vec::new();
@@ -328,16 +219,7 @@ impl App {
             let y = inner.y + 2 + i as u16;
             match line {
                 (Some(cat), _) => {
-                    let x = cv.put(
-                        inner.x,
-                        y,
-                        cat,
-                        Style {
-                            bg: panel_bg,
-                            ..th.get(Slot::Header)
-                        },
-                        limit,
-                    );
+                    let x = cv.put(inner.x, y, cat, Style { bg: panel_bg, ..th.get(Slot::Header) }, limit);
                     self.draw_separator(cv, x + 1, y, limit.saturating_sub(x + 1));
                 }
                 (None, Some((_, k, d))) => {
@@ -345,47 +227,13 @@ impl App {
                         // the lvim cheatsheet: a key box + a description box, striped
                         let s = (off + i) % 2;
                         let kw = key_w + 2;
-                        cv.fill(
-                            Rect {
-                                x: inner.x,
-                                y,
-                                w: kw,
-                                h: 1,
-                            },
-                            l.help_key[s],
-                        );
+                        cv.fill(Rect { x: inner.x, y, w: kw, h: 1 }, l.help_key[s]);
                         cv.put(inner.x + 1, y, k, l.help_key[s], inner.x + kw);
-                        cv.fill(
-                            Rect {
-                                x: inner.x + kw,
-                                y,
-                                w: limit.saturating_sub(inner.x + kw),
-                                h: 1,
-                            },
-                            l.help_desc[s],
-                        );
+                        cv.fill(Rect { x: inner.x + kw, y, w: limit.saturating_sub(inner.x + kw), h: 1 }, l.help_desc[s]);
                         cv.put(inner.x + kw + 1, y, d, l.help_desc[s], limit);
                     } else {
-                        cv.put(
-                            inner.x + 1,
-                            y,
-                            k,
-                            Style {
-                                bg: panel_bg,
-                                ..th.get(Slot::Hl)
-                            },
-                            inner.x + 1 + key_w,
-                        );
-                        cv.put(
-                            inner.x + 2 + key_w,
-                            y,
-                            d,
-                            Style {
-                                bg: panel_bg,
-                                ..th.get(Slot::Fg)
-                            },
-                            limit,
-                        );
+                        cv.put(inner.x + 1, y, k, Style { bg: panel_bg, ..th.get(Slot::Hl) }, inner.x + 1 + key_w);
+                        cv.put(inner.x + 2 + key_w, y, d, Style { bg: panel_bg, ..th.get(Slot::Fg) }, limit);
                     }
                 }
                 _ => {}
@@ -393,32 +241,14 @@ impl App {
         }
         let hint = " esc close · type to filter · ↑↓ PgUp PgDn scroll ";
         let hx = r.x + (r.w.saturating_sub(str_width(hint) as u16)) / 2;
-        cv.put(
-            hx,
-            r.y + r.h - 1,
-            hint,
-            Style {
-                bg: panel_bg,
-                ..th.get(Slot::Info)
-            },
-            r.x + r.w - 1,
-        );
+        cv.put(hx, r.y + r.h - 1, hint, Style { bg: panel_bg, ..th.get(Slot::Info) }, r.x + r.w - 1);
         if lines.len() > body_h && body_h > 0 {
             let bar = ((body_h * body_h) / lines.len()).max(1);
             let pos = (off * (body_h - bar)).checked_div(max_off).unwrap_or(0);
             for k in 0..bar {
                 // in the padding column right of the content, inside the border
                 let sx = inner.x + inner.w;
-                cv.put(
-                    sx,
-                    inner.y + 2 + (pos + k) as u16,
-                    "┃",
-                    Style {
-                        bg: panel_bg,
-                        ..th.get(Slot::Scrollbar)
-                    },
-                    sx + 1,
-                );
+                cv.put(sx, inner.y + 2 + (pos + k) as u16, "┃", Style { bg: panel_bg, ..th.get(Slot::Scrollbar) }, sx + 1);
             }
         }
     }
@@ -427,12 +257,7 @@ impl App {
         self.draw_lvim(term)
     }
 
-    pub(super) fn flush(
-        &self,
-        term: &mut Term,
-        cv: Canvas,
-        cursor_pos: Option<(u16, u16)>,
-    ) -> std::io::Result<()> {
+    pub(super) fn flush(&self, term: &mut Term, cv: Canvas, cursor_pos: Option<(u16, u16)>) -> std::io::Result<()> {
         let out = &mut term.out;
         queue!(out, terminal::BeginSynchronizedUpdate, cursor::Hide)?;
         // icon images drawn for the first time in this frame: sent before the cells that show them

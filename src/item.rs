@@ -89,11 +89,7 @@ impl Item {
     /// A plain item (no --with-nth / --nth / --ansi): its text is all in the
     /// store.
     pub fn plain(index: u32, text: &str) -> Item {
-        Item {
-            index,
-            grep: grep_shape(text),
-            extra: None,
-        }
+        Item { index, grep: grep_shape(text), extra: None }
     }
 }
 
@@ -116,18 +112,9 @@ impl ItemBuilder {
             for (b, e) in fields::select(r, toks.len()) {
                 let (a, z) = (toks[b].0, toks[e].1);
                 if let Some(rr) = &raw_runs {
-                    runs.push(Run {
-                        start: s.len() as u32,
-                        style: ansi::style_at(rr, a),
-                    });
-                    for run in rr
-                        .iter()
-                        .filter(|x| (x.start as usize) > a && (x.start as usize) < z)
-                    {
-                        runs.push(Run {
-                            start: (s.len() + run.start as usize - a) as u32,
-                            style: run.style,
-                        });
+                    runs.push(Run { start: s.len() as u32, style: ansi::style_at(rr, a) });
+                    for run in rr.iter().filter(|x| (x.start as usize) > a && (x.start as usize) < z) {
+                        runs.push(Run { start: (s.len() + run.start as usize - a) as u32, style: run.style });
                     }
                 }
                 s.push_str(&raw[a..z]);
@@ -151,37 +138,20 @@ impl ItemBuilder {
                 for &(b, e) in &sp {
                     t.push_str(&base[b..e]);
                 }
-                let spans: Box<[(u32, u32)]> =
-                    sp.iter().map(|&(b, e)| (b as u32, e as u32)).collect();
+                let spans: Box<[(u32, u32)]> = sp.iter().map(|&(b, e)| (b as u32, e as u32)).collect();
                 (Some(t.into_boxed_str()), Some(spans))
             }
         };
-        let grep = if self.nth.is_none() {
-            grep_shape(display.as_deref().unwrap_or(&raw))
-        } else {
-            None
-        };
+        let grep = if self.nth.is_none() { grep_shape(display.as_deref().unwrap_or(&raw)) } else { None };
         // the target goes to the store; the line is kept only when it differs
         let (raw, text) = match (target, &display) {
             (Some(t), _) => (Some(raw.into_boxed_str()), t.into_string()),
             (None, Some(d)) => (Some(raw.into_boxed_str()), d.to_string()),
             (None, None) => (None, raw),
         };
-        let extra = Extra {
-            raw,
-            display,
-            spans,
-            ansi: disp_runs.map(Vec::into_boxed_slice),
-        };
-        let any = extra.raw.is_some()
-            || extra.display.is_some()
-            || extra.spans.is_some()
-            || extra.ansi.is_some();
-        let item = Item {
-            index,
-            grep,
-            extra: any.then(|| Box::new(extra)),
-        };
+        let extra = Extra { raw, display, spans, ansi: disp_runs.map(Vec::into_boxed_slice) };
+        let any = extra.raw.is_some() || extra.display.is_some() || extra.spans.is_some() || extra.ansi.is_some();
+        let item = Item { index, grep, extra: any.then(|| Box::new(extra)) };
         (item, text)
     }
 
@@ -210,10 +180,7 @@ pub struct Part {
 
 impl Part {
     pub fn new() -> Part {
-        Part {
-            items: Vec::new(),
-            store: lvim_fuzzy_core::Store::new(),
-        }
+        Part { items: Vec::new(), store: lvim_fuzzy_core::Store::new() }
     }
 
     pub fn push(&mut self, (item, text): (Item, String)) {
@@ -222,10 +189,7 @@ impl Part {
     }
 
     pub fn get(&self, i: usize) -> Option<ItemView<'_>> {
-        Some(ItemView {
-            it: self.items.get(i)?,
-            text: self.store.text(i),
-        })
+        Some(ItemView { it: self.items.get(i)?, text: self.store.text(i) })
     }
 }
 
@@ -251,10 +215,7 @@ impl Items {
 
     pub fn get(&self, i: usize) -> Option<ItemView<'_>> {
         let it = self.list.get(i)?;
-        Some(ItemView {
-            it,
-            text: self.store.text(i),
-        })
+        Some(ItemView { it, text: self.store.text(i) })
     }
 
     /// Item `i` (which must exist).
@@ -296,10 +257,7 @@ impl Items {
 
     /// Every item built again from its line (change-nth / change-with-nth).
     pub fn rebuild(&mut self, b: &ItemBuilder) {
-        let mut next = Items {
-            nth: b.nth.is_some(),
-            ..Items::default()
-        };
+        let mut next = Items { nth: b.nth.is_some(), ..Items::default() };
         next.list.reserve(self.list.len());
         for i in 0..self.list.len() {
             let v = self.at(i);

@@ -108,17 +108,12 @@ EXIT STATUS
 
 /// The help text as a man page (roff).
 pub fn man() -> String {
-    let mut out = String::from(
-        ".TH LVIM-FUZZY-CLI 1\n.SH NAME\nlvim-fuzzy-cli, lfz \\- a fuzzy finder for the terminal, compatible with fzf\n",
-    );
+    let mut out = String::from(".TH LVIM-FUZZY-CLI 1\n.SH NAME\nlvim-fuzzy-cli, lfz \\- a fuzzy finder for the terminal, compatible with fzf\n");
     for block in HELP.split("\n\n").skip(1) {
         let mut lines = block.lines();
         let Some(first) = lines.next() else { continue };
         let is_heading = first.chars().next().is_some_and(|c| c.is_ascii_uppercase())
-            && first
-                .trim_end_matches(" *")
-                .chars()
-                .all(|c| c.is_ascii_uppercase() || c == ' ' || c == '/');
+            && first.trim_end_matches(" *").chars().all(|c| c.is_ascii_uppercase() || c == ' ' || c == '/');
         if first.starts_with("Usage:") {
             out.push_str(".SH SYNOPSIS\n.nf\n");
             out.push_str(&esc(first));
@@ -141,11 +136,7 @@ pub fn man() -> String {
 
 fn esc(s: &str) -> String {
     let s = s.replace('\\', "\\\\").replace('-', "\\-");
-    if s.starts_with('.') || s.starts_with('\'') {
-        format!("\\&{s}")
-    } else {
-        s
-    }
+    if s.starts_with('.') || s.starts_with('\'') { format!("\\&{s}") } else { s }
 }
 
 #[cfg(test)]

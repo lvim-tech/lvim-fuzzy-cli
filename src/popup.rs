@@ -23,11 +23,7 @@ pub struct Geometry {
 }
 
 pub fn parse(opts: &str) -> Result<Geometry, String> {
-    let mut g = Geometry {
-        pos: "center".into(),
-        width: "50%".into(),
-        height: "50%".into(),
-    };
+    let mut g = Geometry { pos: "center".into(), width: "50%".into(), height: "50%".into() };
     let mut sizes = Vec::new();
     for p in opts.split(',').map(str::trim).filter(|p| !p.is_empty()) {
         match p {
@@ -91,9 +87,7 @@ fn far(size: &str) -> String {
 }
 
 fn temp_dir() -> Result<PathBuf, String> {
-    let base = std::env::var_os("XDG_RUNTIME_DIR")
-        .map(PathBuf::from)
-        .unwrap_or_else(std::env::temp_dir);
+    let base = std::env::var_os("XDG_RUNTIME_DIR").map(PathBuf::from).unwrap_or_else(std::env::temp_dir);
     let d = base.join(format!("lvim-fuzzy-popup-{}", std::process::id()));
     // a directory of ours that nobody else can enter (the pane's input and output go through it)
     lvim_fuzzy_ui::util::private_dir(&d).map_err(|e| e.to_string())?;
@@ -113,10 +107,7 @@ pub fn run(opts: &str, args: &[String]) -> Result<i32, String> {
     let input = dir.join("in");
     let piped = !std::io::stdin().is_terminal();
     if piped {
-        let st = Command::new("mkfifo")
-            .arg(&input)
-            .status()
-            .map_err(|e| format!("mkfifo: {e}"))?;
+        let st = Command::new("mkfifo").arg(&input).status().map_err(|e| format!("mkfifo: {e}"))?;
         if !st.success() {
             return Err("mkfifo failed".into());
         }
@@ -124,23 +115,14 @@ pub fn run(opts: &str, args: &[String]) -> Result<i32, String> {
     // the command the pane runs: same program, same options, our env
     let exe = quote(&crate::self_exe());
     let argv: String = args.iter().map(|a| format!(" {}", quote(a))).collect();
-    let envs: String = std::env::vars()
-        .filter(|(k, _)| k.starts_with("LVIM_FUZZY_"))
-        .map(|(k, v)| format!("{k}={} ", quote(&v)))
-        .collect();
-    let stdin = if piped {
-        format!(" < {}", quote(&input.display().to_string()))
-    } else {
-        String::new()
-    };
+    let envs: String = std::env::vars().filter(|(k, _)| k.starts_with("LVIM_FUZZY_")).map(|(k, v)| format!("{k}={} ", quote(&v))).collect();
+    let stdin = if piped { format!(" < {}", quote(&input.display().to_string())) } else { String::new() };
     let script = format!(
         "trap 'echo 130 > {rc}' HUP INT TERM; env {envs}LVIM_FUZZY_POPUP_CHILD=1 {exe}{argv}{stdin} > {out}; echo $? > {rc}",
         rc = quote(&rc.display().to_string()),
         out = quote(&out.display().to_string()),
     );
-    let cwd = std::env::current_dir()
-        .map(|p| p.display().to_string())
-        .unwrap_or_else(|_| ".".into());
+    let cwd = std::env::current_dir().map(|p| p.display().to_string()).unwrap_or_else(|_| ".".into());
     // feed stdin into the FIFO while the pane runs
     let opened = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
     let feeder = piped.then(|| {
@@ -168,17 +150,8 @@ pub fn run(opts: &str, args: &[String]) -> Result<i32, String> {
     };
     let status = match host {
         "zellij" => Command::new("zellij")
-            .args([
-                "run",
-                "--floating",
-                "--close-on-exit",
-                "--block-until-exit",
-                "--name",
-                "lvim-fuzzy-cli",
-            ])
-            .args([
-                "--width", &g.width, "--height", &g.height, "--x", &x, "--y", &y, "--cwd", &cwd,
-            ])
+            .args(["run", "--floating", "--close-on-exit", "--block-until-exit", "--name", "lvim-fuzzy-cli"])
+            .args(["--width", &g.width, "--height", &g.height, "--x", &x, "--y", &y, "--cwd", &cwd])
             .args(["--", "sh", "-c", &script])
             .stdin(Stdio::null())
             .status(),
@@ -191,20 +164,7 @@ pub fn run(opts: &str, args: &[String]) -> Result<i32, String> {
                 _ => ("C", "C"),
             };
             Command::new("tmux")
-                .args([
-                    "display-popup",
-                    "-E",
-                    "-w",
-                    &g.width,
-                    "-h",
-                    &g.height,
-                    "-x",
-                    tx,
-                    "-y",
-                    ty,
-                    "-d",
-                    &cwd,
-                ])
+                .args(["display-popup", "-E", "-w", &g.width, "-h", &g.height, "-x", tx, "-y", ty, "-d", &cwd])
                 .arg(format!("sh -c {}", quote(&script)))
                 .stdin(Stdio::null())
                 .status()
@@ -214,10 +174,7 @@ pub fn run(opts: &str, args: &[String]) -> Result<i32, String> {
         return Err(format!("{host}: {e}"));
     }
     // a pane closed by hand never ran the trailing `echo $?`
-    let code = std::fs::read_to_string(&rc)
-        .ok()
-        .and_then(|s| s.trim().parse().ok())
-        .unwrap_or(130);
+    let code = std::fs::read_to_string(&rc).ok().and_then(|s| s.trim().parse().ok()).unwrap_or(130);
     if let Ok(mut f) = std::fs::File::open(&out) {
         let mut so = std::io::stdout().lock();
         let _ = std::io::copy(&mut f, &mut so);
@@ -227,10 +184,7 @@ pub fn run(opts: &str, args: &[String]) -> Result<i32, String> {
         // the pane never opened the FIFO: open its read end (NON-blocking — a
         // plain open would wait for a writer forever) so the feeder's open returns
         use std::os::unix::fs::OpenOptionsExt;
-        let _ = std::fs::OpenOptions::new()
-            .read(true)
-            .custom_flags(libc::O_NONBLOCK)
-            .open(&input);
+        let _ = std::fs::OpenOptions::new().read(true).custom_flags(libc::O_NONBLOCK).open(&input);
     }
     // the feeder is not waited for: with a slow or endless input it would block
     // on stdin long after the pane is gone; the process exits right after this
@@ -248,14 +202,7 @@ mod tests {
 
     #[test]
     fn geometry() {
-        assert_eq!(
-            parse("").unwrap(),
-            Geometry {
-                pos: "center".into(),
-                width: "50%".into(),
-                height: "50%".into()
-            }
-        );
+        assert_eq!(parse("").unwrap(), Geometry { pos: "center".into(), width: "50%".into(), height: "50%".into() });
         assert_eq!(parse("center,80%").unwrap().height, "80%");
         let b = parse("bottom,40%").unwrap();
         assert_eq!((b.width.as_str(), b.height.as_str()), ("100%", "40%"));
