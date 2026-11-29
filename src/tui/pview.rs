@@ -185,8 +185,15 @@ impl App {
                 }),
             }
         };
+        let wrap = self.pv.spec.wrap;
+        let right = inner.x + inner.w;
+        let mut row = 0usize;
         for (i, l) in view.lines.iter().skip(off).take(h).enumerate() {
-            let y = inner.y + i as u16;
+            if row >= h {
+                break;
+            }
+            let mut y = inner.y + row as u16;
+            row += 1;
             let lnum = off + i + 1;
             let is_target = line > 0 && lnum == line;
             if is_target {
@@ -249,9 +256,22 @@ impl App {
                 if ch.is_control() {
                     continue;
                 }
-                x = cv.put(x, y, ch.encode_utf8(&mut buf), st, inner.x + inner.w);
+                let cw = canvas::char_width(*ch) as u16;
+                if wrap && x + cw > right {
+                    // the line goes on under itself, indented past the number column
+                    if row >= h {
+                        break;
+                    }
+                    y = inner.y + row as u16;
+                    row += 1;
+                    if is_target {
+                        cv.set_bg(inner.x, y, inner.w, cur_st.bg);
+                    }
+                    x = inner.x + nr_w;
+                }
+                x = cv.put(x, y, ch.encode_utf8(&mut buf), st, right);
                 colx += canvas::char_width(*ch);
-                if x >= inner.x + inner.w {
+                if x >= right && !wrap {
                     break;
                 }
             }

@@ -41,7 +41,7 @@ impl Default for Spec {
             pos: Pos::Right,
             size: 50,
             percent: true,
-            wrap: false,
+            wrap: true,
             wrap_word: false,
             cycle: false,
             follow: false,
