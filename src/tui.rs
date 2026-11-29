@@ -58,6 +58,17 @@ struct Help {
     max_off: std::cell::Cell<usize>,
 }
 
+/// The start of a list row, as drawn: the icon (a glyph with its colour, or an image of the Material set) and the column its text begins in.
+#[derive(Clone, Debug, Default)]
+struct TipLead {
+    /// the column (from the list's left edge) of the icon
+    icon_x: u16,
+    /// the column where the text begins
+    text_x: u16,
+    glyph: Option<(String, Option<crossterm::style::Color>)>,
+    image: Option<u32>,
+}
+
 struct App {
     opts: Options,
     theme: Theme,
@@ -169,6 +180,8 @@ struct App {
     tip_was: bool,
     /// the row under the cursor is cut at the end by the width of the list (the footer then offers `row-tip`)
     cursor_cut: bool,
+    /// how the row under the cursor starts (its marker, its icon, where its text begins): the `row-tip` starts the same way
+    tip_lead: TipLead,
     /// the button bar: the first button shown (it scrolls when they do not all fit), its row, and whether all fit
     footer_off: usize,
     footer_y: u16,
@@ -862,6 +875,7 @@ pub fn run(opts: Options) -> Result<i32, String> {
         tip: false,
         tip_was: false,
         cursor_cut: false,
+        tip_lead: TipLead::default(),
         footer_off: 0,
         footer_y: 0,
         footer_fits: true,

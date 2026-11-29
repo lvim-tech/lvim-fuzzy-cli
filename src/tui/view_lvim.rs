@@ -395,6 +395,8 @@ impl App {
             } else {
                 x = cv.put(x, y, " ", base, limit);
             }
+            let icon_x = x;
+            let mut lead = super::TipLead { icon_x: icon_x - r.x, text_x: icon_x - r.x, ..Default::default() };
             // file icon when the item names a file
             // (--with-nth keeps the delimiter that ends the field when more fields follow it: not part of the path)
             let disp = it.display().trim_end();
@@ -411,9 +413,11 @@ impl App {
             if missing {
                 let image = if self.opts.icon_map.is_empty() { lvim_fuzzy_ui::iconimg::image_named("folder-error") } else { None };
                 if let Some(id) = image {
+                    lead.image = Some(id);
                     x = cv.put_image_icon(x, y, id, base.bg, limit);
                 } else {
                     let fg = l.theme.color("red").or(base.fg);
+                    lead.glyph = Some(("\u{f057}".to_string(), fg));
                     x = cv.put(x, y, "\u{f057}", Style { fg, bg: base.bg, ..base }, limit);
                 }
                 x = cv.put(x, y, " ", base, limit);
@@ -424,12 +428,18 @@ impl App {
                 // a Material image where the terminal takes them (none of the user's own icons set)
                 let image = if self.opts.icon_map.is_empty() { lvim_fuzzy_ui::iconimg::image_id(path_part, p.is_dir()) } else { None };
                 if let Some(id) = image {
+                    lead.image = Some(id);
                     x = cv.put_image_icon(x, y, id, base.bg, limit);
                 } else {
                     let fg = l.theme.color(accent).or(base.fg);
+                    lead.glyph = Some((ic.to_string(), fg));
                     x = cv.put(x, y, ic, Style { fg, bg: base.bg, ..base }, limit);
                 }
                 x = cv.put(x, y, " ", base, limit);
+            }
+            lead.text_x = x - r.x;
+            if current {
+                self.tip_lead = lead;
             }
             // text, scrolled so the last match is visible
             let hl = match &pat {
@@ -545,7 +555,10 @@ impl App {
         if text.is_empty() || r.w < 8 {
             return;
         }
-        let inner = (r.w as usize).saturating_sub(2).max(4);
+        // the ribbon starts as the row does: the marker's column, the icon, the space — the lines under the first stand under the text
+        let lead = &self.tip_lead;
+        let text_x = lead.text_x.max(1) as usize;
+        let inner = (r.w as usize).saturating_sub(text_x + 1).max(4);
         let mut lines: Vec<String> = Vec::new();
         let mut cur = String::new();
         for c in text.chars() {
@@ -573,7 +586,16 @@ impl App {
         for (k, line) in lines.iter().enumerate() {
             let y = y0 + k as u16;
             cv.fill(Rect { x: r.x, y, w: r.w, h: 1 }, l.input);
-            cv.put(r.x + 1, y, line, l.input, r.x + r.w);
+            let lim = r.x + r.w;
+            if k == 0 {
+                let ix = r.x + lead.icon_x;
+                if let Some(id) = lead.image {
+                    cv.put_image_icon(ix, y, id, l.input.bg, lim);
+                } else if let Some((g, fg)) = &lead.glyph {
+                    cv.put(ix, y, g, Style { fg: fg.or(l.input.fg), ..l.input }, lim);
+                }
+            }
+            cv.put(r.x + text_x as u16, y, line, l.input, lim);
         }
     }
 
