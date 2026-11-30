@@ -152,7 +152,10 @@ impl App {
     fn lvim_counter(&self) -> String {
         let total = self.engine.items.read().unwrap().len();
         let spin = if self.loading { format!("{} ", SPINNER[self.spinner]) } else { String::new() };
-        let mut s = if self.query.is_empty() || !self.search { format!("{spin}{total}") } else { format!("{spin}{}/{total}", self.matched_count()) };
+        // the row the cursor is on, of the rows shown; with a filter, of all the items too
+        let shown = self.matched_count();
+        let pos = if shown == 0 { 0 } else { self.cursor.min(shown - 1) + 1 };
+        let mut s = if self.query.is_empty() || !self.search { format!("{spin}{pos}/{total}") } else { format!("{spin}{pos}/{shown} ({total})") };
         if !self.selected.is_empty() {
             s.push_str(&format!(" · {} marked", self.selected.len()));
         }
@@ -277,7 +280,9 @@ impl App {
         }
         let counter = if minimal {
             let spin = if self.loading { format!("{} ", SPINNER[self.spinner]) } else { String::new() };
-            format!(" {spin}{}/{} ", self.matched_count(), self.engine.items.read().unwrap().len())
+            let shown = self.matched_count();
+            let pos = if shown == 0 { 0 } else { self.cursor.min(shown - 1) + 1 };
+            format!(" {spin}{pos}/{shown} ")
         } else {
             String::new()
         };
